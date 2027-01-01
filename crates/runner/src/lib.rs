@@ -38,6 +38,7 @@ mod land_api;
 mod landing;
 pub mod left;
 pub mod limit;
+mod line;
 pub mod linked;
 pub mod mailed;
 pub mod merge;
@@ -51,6 +52,7 @@ mod outcome_api;
 pub mod over;
 pub mod own;
 pub mod pace;
+pub mod parcel;
 pub mod person;
 mod pipeline;
 pub mod plan;
@@ -106,5 +108,6 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     cleanup::register(table, runner);
     connectors::register(table, runner);
     retry::register(table, runner);
+    parcel::register(table, runner);
     runner.terminals.observe(runner.clone());
 }

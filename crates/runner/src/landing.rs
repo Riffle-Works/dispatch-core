@@ -300,6 +300,13 @@ fn conflicted(cx: &Ctx<'_>, run: &Run, base: &str, files: &[String]) -> Result<(
     Ok(())
 }
 
+/// Clean up after a run that is over, and say what came of it. What cannot
+/// be removed stays: it does not undo how the run ended.
+fn tidied(cx: &Ctx<'_>, run: &Run, keep_branch: bool) -> String {
+    crate::cleanup::lifecycle::ended(cx, run, keep_branch)
+        .unwrap_or_else(|e| format!("its worktree could not be removed: {}", e.message))
+}
+
 /// The run landed, or finished with its report: close and archive its task, free it, remove its worktree
 /// and branch, and see whether its milestone is now complete.
 pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
@@ -332,7 +339,7 @@ pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     };
     cx.comment(run, &said);
     cx.release(run);
-    let said = crate::cleanup::lifecycle::ended(cx, run, false)?;
+    let said = tidied(cx, run, false);
     cx.log(&run.id, "system", &format!("task closed; {said}"))?;
     crate::milestone::child_landed(cx, run);
     Ok(())
@@ -363,7 +370,7 @@ pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         "task.set",
         json!({ "project": run.project, "id": run.task, "status": ready }),
     );
-    let said = crate::cleanup::lifecycle::ended(cx, run, true)?;
+    let said = tidied(cx, run, true);
     cx.runner.update(cx.kernel, &run.id, |r| {
         r.phase = None;
         r.reason = Some(format!("pull request #{number} was closed without merging"));

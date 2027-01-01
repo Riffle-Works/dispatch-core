@@ -237,3 +237,63 @@ fn slot_run_waits_while_the_machine_is_busy() {
     assert!(child.wait().unwrap().success());
     assert!(ran.exists());
 }
+
+/// Jobs get the slot in the order they asked, whoever looks first when it
+/// frees; one that gave up or died holds no one up.
+#[test]
+fn slot_run_serves_who_asked_first() {
+    let session = crate::common::Session::new();
+    let dir = session.home.path().join("check-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let held = File::create(dir.join("0.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let ran = session.home.path().join("ran");
+    let in_line = |n: usize| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::fs::read_dir(dir.join("line")).map_or(0, Iterator::count) < n {
+            assert!(std::time::Instant::now() < deadline, "{n} never lined up");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    };
+    let mut jobs: Vec<_> = (1..=6)
+        .map(|n| {
+            let script = format!("echo {n} >> '{}'", ran.display());
+            let job = session
+                .command()
+                .args(["slot", "run", "--", "sh", "-c", &script])
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            in_line(n);
+            job
+        })
+        .collect();
+    jobs[1].kill().unwrap();
+    jobs[1].wait().unwrap();
+    drop(held);
+    for (i, job) in jobs.iter_mut().enumerate() {
+        assert_eq!(job.wait().unwrap().success(), i != 1, "job {}", i + 1);
+    }
+    assert_eq!(std::fs::read_to_string(&ran).unwrap(), "1\n3\n4\n5\n6\n");
+}
+
+/// A run that only answers a question builds nothing, so it settles while
+/// another job holds the slot.
+#[test]
+fn a_report_that_changed_nothing_waits_for_no_slot() {
+    let repo = Repo::new(VERIFY);
+    let dir = repo.session.home.path().join("check-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let held = File::create(dir.join("0.lock")).unwrap();
+    held.try_lock().unwrap();
+    let task = repo.task("Survey the TODOs", &[]);
+    let id = repo.start(
+        &task,
+        "claude",
+        &json!({ "work": [{ "mcp": "record_report", "arguments": { "text": "None." } }] }),
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    repo.wait_state(&id, "landed");
+    drop(held);
+}

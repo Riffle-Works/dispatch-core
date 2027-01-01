@@ -2,6 +2,7 @@
 //! command reference that matches the binary's help.
 
 use serde_json::{Value, json};
+use terminals::platform::Canonical as _;
 
 use crate::common::Session;
 
@@ -53,7 +54,7 @@ fn the_binarys_help_is_what_the_reference_says() {
 fn output_is_for_people_unless_json_is_asked_for() {
     let session = Session::new();
     let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
-    let path = folder.path().canonicalize().unwrap();
+    let path = folder.path().canonical().unwrap();
 
     let empty = stdout(&session.run(&["project", "list"]));
     assert!(empty.starts_with("No projects."), "{empty}");
@@ -83,10 +84,7 @@ fn relative_paths_are_resolved_by_the_cli() {
         .output()
         .unwrap();
     let added: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(
-        added["path"],
-        inner.canonicalize().unwrap().to_str().unwrap()
-    );
+    assert_eq!(added["path"], inner.canonical().unwrap().to_str().unwrap());
 }
 
 #[test]

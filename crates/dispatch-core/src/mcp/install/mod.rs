@@ -277,7 +277,7 @@ fn same_program(a: &Path, b: Option<&Path>) -> bool {
     let Some(b) = b else { return false };
     a == b
         || matches!(
-            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (terminals::platform::canonical(a), terminals::platform::canonical(b)),
             (Ok(a), Ok(b)) if a == b
         )
 }

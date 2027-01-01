@@ -79,7 +79,7 @@ pub fn railway_here(shell: &dyn Shell) -> Railway {
 
 /// The SSH hosts in this user's config, if it has one.
 pub fn ssh_hosts_here() -> Vec<String> {
-    let Some(home) = std::env::var_os("HOME") else {
+    let Some(home) = terminals::platform::user_home() else {
         return Vec::new();
     };
     let path = std::path::Path::new(&home).join(".ssh/config");

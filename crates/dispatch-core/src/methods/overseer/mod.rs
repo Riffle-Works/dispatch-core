@@ -48,6 +48,7 @@ mod make;
 mod make_api;
 mod make_run;
 mod milestone_act;
+mod move_act;
 pub(crate) mod names;
 mod outcome;
 pub mod policy;
@@ -68,11 +69,14 @@ pub(crate) mod scope;
 mod scope_role;
 pub(crate) mod skills;
 mod speak;
+mod start_ask;
+mod start_once;
 pub(crate) mod store;
 mod summary;
 mod talk;
 mod talk_api;
 pub(crate) mod usage;
+mod waits;
 pub(crate) mod wake;
 mod warm_api;
 pub(crate) mod words;
@@ -122,6 +126,7 @@ pub const ACTIONS: &[&str] = &[
     "message-run",
     "send-as-person",
     "send-back",
+    move_act::KIND,
     "clean-worktrees",
     add_api::KIND,
     "merge",
@@ -180,8 +185,8 @@ struct Attention {
     reviews: Vec<Item>,
     /// Everything waiting on this person, each with what to do and how to
     /// answer it: gates and questions from every session (the Overseer's
-    /// own tool calls included; its queued actions are in
-    /// `overseer.actions`), runs ready to merge, runs that failed,
+    /// own tool calls and the actions it asks for included; `gate.get` has
+    /// an action whole), runs ready to merge, runs that failed,
     /// teammates' departures; and agents' task requests, which are the
     /// Overseer's to answer (`overseer.answerRequest`).
     /// `overseer.answer` takes each `item`.
@@ -269,7 +274,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.stuck",
             "Claimed work whose holder stalled, ended or is blocked.",
             move |ctx, _: NoParams| stuck(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     let b = board.clone();
     overseer_only(
@@ -278,7 +284,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.collisions",
             "Open tasks that declare paths a claim already writes.",
             move |ctx, _: NoParams| collisions(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     let b = board.clone();
     overseer_only(
@@ -288,7 +295,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "What needs a person: open gates, tasks in review, and every item waiting on \
              them with what to do and how to answer it.",
             move |ctx, _: NoParams| attention(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     overseer_only(
         table,
@@ -300,7 +308,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                     willing: ctx.kernel.read(willing)?,
                 })
             },
-        ),
+        )
+        .reads(),
     );
     overseer_only(
         table,
@@ -308,7 +317,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.grants",
             "The grants in force.",
             |ctx, _: NoParams| grants(ctx),
-        ),
+        )
+        .reads(),
     );
 }
 
@@ -402,6 +412,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     make_api::register(table, board);
     request_api::register(table, board);
     edit_api::register(table, board);
+    move_act::register(table, board);
     clean_api::register(table, board);
     add_api::register(table, board);
     answer::register(table);

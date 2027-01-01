@@ -8,10 +8,11 @@
 
 use kernel::rpc::RpcError;
 use kernel::{Kernel, Write};
+use messages::Mail;
 use rusqlite::Connection;
 use terminals::store::State;
 
-use super::live::{Live, end_turn, save, say};
+use super::live::{Live, end_turn, save, say, set_waiting};
 use super::store::{self, Conversation, TalkState};
 
 /// What the resumed agent is told, as Dispatch's own line.
@@ -81,4 +82,30 @@ pub fn resume_due(kernel: &Kernel, live: &Live) -> Result<Vec<String>, RpcError>
         live.start_turn(kernel, id)?;
     }
     Ok(due)
+}
+
+/// Withdraw the gates running turns wait on for a tool that only reads: an
+/// older core asked, this one does not. The turn goes on. Answers how many.
+pub fn release_reads(kernel: &Kernel, mail: &Mail) -> Result<usize, RpcError> {
+    kernel.write(|w| {
+        let mut released = 0;
+        for c in store::list(w.conn())? {
+            let Some(gate) = &c.waiting_on else {
+                continue;
+            };
+            let Some(asked) = messages::store::get_message(w.conn(), gate)? else {
+                continue;
+            };
+            let read = (asked.data.as_ref())
+                .and_then(|d| d["tool"].as_str())
+                .is_some_and(super::decide::reads);
+            if !read || messages::store::answer_to(w.conn(), gate)?.is_some() {
+                continue;
+            }
+            mail.withdraw_allowed(w, &asked, "reading needs no one's yes")?;
+            set_waiting(w, &c.id, None)?;
+            released += 1;
+        }
+        Ok(released)
+    })
 }

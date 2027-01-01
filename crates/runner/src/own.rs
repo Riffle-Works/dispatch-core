@@ -55,7 +55,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__record_evidence",
     "mcp__dispatch__record_mutation",
     "mcp__dispatch__record_report",
-    "mcp__dispatch__record_status",
+    "mcp__dispatch__record_done",
     "mcp__dispatch__linear_issue",
     "mcp__dispatch__linear_search",
     "mcp__dispatch__linear_watch",

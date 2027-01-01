@@ -93,7 +93,7 @@ pub fn run(check_only: bool, out: Output) -> Result<(), RpcError> {
 fn this_program() -> Result<PathBuf, RpcError> {
     let exe = std::env::current_exe()
         .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
-    Ok(std::fs::canonicalize(&exe).unwrap_or(exe))
+    Ok(terminals::platform::canonical(&exe).unwrap_or(exe))
 }
 
 /// Download, check and unpack this target's build, then put it in place.

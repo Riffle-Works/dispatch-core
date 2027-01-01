@@ -28,7 +28,7 @@
 //! `{"commit"}` or `{"sleepMs"}`.
 //! In a run, a turn ends by recording that it is done (`run.record`, kind
 //! `status`), as an agent is asked to, unless one of its steps calls
-//! `record_status` itself or is `{"silent": true}`, or the script is `silent`.
+//! `record_done` itself or is `{"silent": true}`, or the script is `silent`.
 //! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
@@ -98,7 +98,11 @@ fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
 }
 
 fn sh(command: &str) -> (bool, String) {
-    match Command::new("/bin/sh").arg("-c").arg(command).output() {
+    match Command::new(terminals::platform::program("/bin/sh"))
+        .arg("-c")
+        .arg(command)
+        .output()
+    {
         Ok(out) => (
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -122,7 +126,7 @@ fn perform(step: &Value) {
 /// End a run's turn as an agent is asked to: say it is done, unless the
 /// script says so itself or keeps silent.
 fn state_done(script: &Value, steps: &[Value]) {
-    let own = |s: &Value| s["mcp"] == "record_status" || s["silent"] == true;
+    let own = |s: &Value| s["mcp"] == "record_done" || s["silent"] == true;
     if script["silent"] == true
         || script["fail"].is_string()
         || std::env::var_os("DISPATCH_RUN").is_none()

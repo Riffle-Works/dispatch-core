@@ -322,7 +322,7 @@ the starting point for what a holder keeps.
 ### When a run is finished
 
 The end of an agent's turn is not the end of its work. The core then looks at
-what the agent stated (`record_status`, or a `record_report`), never at the
+what the agent stated (`record_done`, or a `record_report`), never at the
 words of its summary, and at the jobs it left behind.
 
 | The agent says | A job it started still runs | The run                                                  |
@@ -502,6 +502,15 @@ approval or a teammate's departure: those the person answers themselves, from
 the needs-you list. The person's words make the Overseer create and dispatch
 what they asked without a gate; that consent never extends to answering for
 them.
+
+**What waits says why, and waits once.** An action that asks its person says
+why in plain words (`reason`): it carries the Overseer's own notes, it starts
+on another machine, the policy asks, nobody asked for it this turn, or one
+message's share of actions is used up. A start asked again for the same task
+is the one already waiting; one with another agent, model, machine or notes
+replaces it, so a yes only ever covers what was shown. Once the task has a run
+or is finished, the core closes the start and says so: a late yes starts
+nothing.
 
 **A teammate's agent reaching yours.** A teammate cannot start, steer or stop
 an agent on your machine; what they, or their agent, can do is write to one,

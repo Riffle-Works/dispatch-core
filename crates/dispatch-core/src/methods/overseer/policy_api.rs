@@ -173,6 +173,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
              global one, then the built-in default.",
             |ctx, p: GetParams| ctx.kernel.read(|c| read(c, p.scope.as_ref())),
         )
+        .reads()
         .access(Access::Overseer),
     );
     let b = board.clone();

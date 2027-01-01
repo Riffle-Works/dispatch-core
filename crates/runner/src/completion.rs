@@ -1,5 +1,5 @@
 //! Whether a run's agent is done, by its own explicit word
-//! (`record_status`), never by guessing from its summary. Decides, from
+//! (`record_done`), never by guessing from its summary. Decides, from
 //! values, what the end of a turn means: go on to the checks, wait for a
 //! job the agent left, resume it, or stop for a decision. Nothing opens or
 //! merges until the agent says it is done ([`blocks`]).
@@ -57,7 +57,7 @@ pub struct Hold {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Completion {
-    /// What its agent last said (`record_status`); cleared when the run is
+    /// What its agent last said (`record_done`); cleared when the run is
     /// sent back or its agent commits more.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stated: Option<Stated>,
@@ -171,6 +171,12 @@ impl Completion {
         self.waiting.clear();
     }
 
+    /// It goes on at another computer: its jobs stayed behind.
+    pub fn moved(&mut self) {
+        self.waiting.clear();
+        self.told.clear();
+    }
+
     /// The agent ended a turn, leaving `left`.
     pub fn turn_ended(&mut self, left: Left) -> Next {
         self.hold = None;
@@ -267,7 +273,7 @@ pub fn blocks(run: &Run) -> Option<String> {
 /// Dispatch's tools: what records it from a shell.
 pub fn how(command: Option<&str>) -> String {
     match command {
-        None => "call `record_status` with `done: true` only when the task is finished, committed \
+        None => "call `record_done` with `done: true` only when the task is finished, committed \
                  and checked, else with `done: false` and what is `left`"
             .into(),
         Some(c) => format!(

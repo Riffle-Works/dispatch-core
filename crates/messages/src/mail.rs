@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use kernel::Write;
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::Serialize;
 use sessions::Sessions;
@@ -293,7 +293,14 @@ impl Mail {
         }
         validate::deadline(draft.expires_at_ms, kernel::now_ms())?;
         let target = Self::reply_thread(w, sender, draft, kind)?;
-        let recipients = self.resolve(w, &sender.address, &draft.to)?;
+        let recipients = match self.resolve(w, &sender.address, &draft.to) {
+            // The session that asked a gate was forgotten: the answer still
+            // counts for what the gate is about, with no one to deliver it to.
+            Err(e) if e.kind == ErrorKind::NotFound && answers_its_gate(target.as_ref(), draft) => {
+                Vec::new()
+            }
+            found => found?,
+        };
         if origin.is_some() && recipients.iter().any(|r| r.remote) {
             return Err(RpcError::invalid_params(
                 "to: a gateway's name does not write to a teammate's core yet",
@@ -375,6 +382,14 @@ impl Mail {
     ) -> Result<(), RpcError> {
         set_state(w, id, state)
     }
+}
+
+/// Whether `draft`, a reply to `target`, answers a gate to the one that
+/// asked it alone.
+fn answers_its_gate(target: Option<&Message>, draft: &Draft) -> bool {
+    draft.kind == Some(Kind::Answer)
+        && target
+            .is_some_and(|t| crate::gates::gate_type(t).is_some() && draft.to == [t.from.as_str()])
 }
 
 /// Move a delivery and announce it, when it changes.

@@ -216,6 +216,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 with_linear(&b, ctx, &project, |l| issue_with(l, &p.key))
             },
         )
+        .reads()
         .positional(&["key"])
         .cli_fills(&["project"])
         .access(Access::Session),
@@ -235,6 +236,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 })
             },
         )
+        .reads()
         .positional(&["query"])
         .cli_fills(&["project"])
         .access(Access::Session),

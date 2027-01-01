@@ -268,6 +268,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "What the Overseer has reported about this machine's sessions, the latest 100.",
             |ctx, _: NoParams| ctx.kernel.read(reports),
         )
+        .reads()
         .access(Access::Overseer),
     );
 }

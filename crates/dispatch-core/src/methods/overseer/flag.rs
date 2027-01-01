@@ -311,7 +311,13 @@ pub fn gate(
 /// A manager's proposal waiting on the person's yes: an action of the
 /// Overseer's its policy says to propose. Never reported to the Overseer,
 /// whose own it is.
-pub fn proposal(message: &str, choices: &[String], project: Option<&str>, at_ms: i64) -> Waiting {
+pub fn proposal(
+    message: &str,
+    choices: &[String],
+    project: Option<&str>,
+    asked: Asked,
+    at_ms: i64,
+) -> Waiting {
     let choices: Vec<String> = choices.iter().map(|c| id(c)).collect();
     Waiting {
         project: project.map(id),
@@ -322,6 +328,7 @@ pub fn proposal(message: &str, choices: &[String], project: Option<&str>, at_ms:
         ),
         choices,
         method: "gate.answer".into(),
+        asked: Some(asked),
         announce: false,
         ..blank(message, "proposal", at_ms)
     }

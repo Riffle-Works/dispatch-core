@@ -178,7 +178,7 @@ fn a_programs_path_is_quoted_for_a_shell_only_when_it_needs_to_be() {
 fn every_agent_is_asked_to_say_whether_it_is_done() {
     let prompt = task_prompt(&input());
     assert!(
-        prompt.contains("call `record_status` with `done: true` only when"),
+        prompt.contains("call `record_done` with `done: true` only when"),
         "{prompt}"
     );
     let without = task_prompt(&PromptInput {
@@ -186,7 +186,7 @@ fn every_agent_is_asked_to_say_whether_it_is_done() {
         status_command: Some("/bin/dispatch-core call run.record".into()),
         ..input()
     });
-    assert!(!without.contains("`record_status`"), "{without}");
+    assert!(!without.contains("`record_done`"), "{without}");
     assert!(
         without.contains(
             r#"`/bin/dispatch-core call run.record '{"kind":"status","entry":{"done":true}}'`"#

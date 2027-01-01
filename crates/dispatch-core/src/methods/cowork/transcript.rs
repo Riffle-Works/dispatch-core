@@ -43,7 +43,7 @@ pub fn projects() -> Result<PathBuf, RpcError> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")))
+        .or_else(|| terminals::platform::user_home().map(|h| h.join(".claude")))
         .map(|d| d.join("projects"))
         .ok_or_else(|| RpcError::internal("no HOME"))
 }

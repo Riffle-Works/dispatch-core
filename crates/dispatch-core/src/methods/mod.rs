@@ -259,6 +259,11 @@ impl Modules {
             eprintln!("overseer: resume turns cut short: {}", err.message);
         }
         if let Some(mail) = self.mail.get()
+            && let Err(err) = overseer::recover::release_reads(kernel, mail)
+        {
+            eprintln!("overseer: let reads asked about go on: {}", err.message);
+        }
+        if let Some(mail) = self.mail.get()
             && let Err(err) = kernel.write(|w| mail.withdraw_gone(w))
         {
             eprintln!("gates: withdraw those of sessions gone: {}", err.message);

@@ -275,7 +275,7 @@ fn idb() -> Option<PathBuf> {
     {
         return found.clone();
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = terminals::platform::user_home();
     let found = std::env::var_os("PATH")
         .into_iter()
         .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
@@ -414,7 +414,7 @@ fn boot(p: &BootParams) -> Result<Done, RpcError> {
 /// A build runs the project's own scripts in the core, outside an agent's
 /// sandbox: a session builds only inside its own folder, symlinks followed.
 fn check_folder(ctx: &Ctx<'_>, folder: &str) -> Result<PathBuf, RpcError> {
-    let real = std::fs::canonicalize(folder)
+    let real = terminals::platform::canonical(folder)
         .map_err(|err| RpcError::invalid_params(format!("read {folder}: {err}")))?;
     let Some(n) = ctx.caller.session_row() else {
         return Ok(real);
@@ -534,7 +534,8 @@ pub fn register(table: &mut MethodTable) {
                     input: idb().is_some(),
                 })
             },
-        ),
+        )
+        .reads(),
     );
     session(
         table,
@@ -624,7 +625,8 @@ fn register_screen(
             "A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and \
              its pixels per point when `idb` works (taps are in points).",
             |_, p: ShotParams| screenshot(&p),
-        ),
+        )
+        .reads(),
     );
     session(
         table,

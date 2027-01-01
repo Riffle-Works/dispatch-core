@@ -133,6 +133,33 @@ pub fn use_asked(conn: &Connection, conversation: &str) -> Result<Option<u64>, R
     Ok(line)
 }
 
+/// What a running turn has of its person's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Words {
+    /// It answers nothing they said.
+    None,
+    /// They spoke, and the turn has used all one line covers.
+    Spent,
+    /// They spoke, and it covers more.
+    Left,
+}
+
+/// What `conversation`'s running turn has of its person's words, taking
+/// none: [`use_asked`] gives a line exactly when this is [`Words::Left`].
+pub fn words(conn: &Connection, conversation: &str) -> Result<Words, RpcError> {
+    let Some(asked) = store::spec(conn, conversation)?.asked else {
+        return Ok(Words::None);
+    };
+    let left = asked.used < ASKED_LIMIT
+        && match source(conn, conversation, asked.line)? {
+            Some((main, on)) => store::spec(conn, &main)?
+                .asked
+                .is_some_and(|a| a.line == on && a.used < ASKED_LIMIT),
+            None => true,
+        };
+    Ok(if left { Words::Left } else { Words::Spent })
+}
+
 /// For an asked turn on Main's `ask` (line `n` of `conversation`): Main's
 /// conversation and the person's line there it carries consent from.
 fn source(
@@ -244,6 +271,7 @@ mod tests {
             [serde_json::to_string(&refs).unwrap()],
         )
         .unwrap();
+        assert_eq!(words(&conn, "proj").unwrap(), Words::Left);
         // Main spends one more; the project gets only the one left.
         assert_eq!(use_asked(&conn, "main").unwrap(), Some(4));
         assert_eq!(use_asked(&conn, "proj").unwrap(), Some(2));
@@ -253,5 +281,6 @@ mod tests {
             "both sides used the line up"
         );
         assert_eq!(use_asked(&conn, "main").unwrap(), None);
+        assert_eq!(words(&conn, "proj").unwrap(), Words::Spent);
     }
 }

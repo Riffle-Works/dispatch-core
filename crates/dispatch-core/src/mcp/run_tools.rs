@@ -60,6 +60,7 @@ fn record(name: &'static str, kind: &'static str, about: &str, properties: &Valu
             client.call("run.record", &json!({ "kind": kind, "entry": input }))
         }),
         plain: false,
+        reads: false,
     }
 }
 
@@ -91,6 +92,7 @@ fn approve() -> Tool {
             Ok(Value::from(answer.to_string()))
         }),
         plain: true,
+        reads: false,
     }
 }
 
@@ -219,7 +221,7 @@ pub fn all() -> Vec<Tool> {
                 &["done"],
             ),
             ..record(
-                "record_status",
+                "record_done",
                 "status",
                 "Say whether you are done: the last step of every turn of a run, after your last \
                  commit. Until you say `done: true`, the run is not ready and nothing opens or \

@@ -234,6 +234,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "The watches that are on or waiting on approval; a run sees its own.",
             |ctx, p: ListParams| list(ctx, &p),
         )
+        .reads()
         .access(Access::Session),
     );
     table.add(

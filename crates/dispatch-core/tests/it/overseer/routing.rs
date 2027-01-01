@@ -76,10 +76,7 @@ fn task_under(repo: &Repo, title: &str, parent: Option<&str>) -> String {
 
 /// Start a run of `task` that asks its person a blocking question.
 fn ask_a_question(repo: &Repo, task: &str) -> String {
-    let me = format!(
-        "human:{}",
-        std::env::var("USER").unwrap_or_default().to_lowercase()
-    );
+    let me = format!("human:{}", crate::common::login().to_lowercase());
     let script = json!({ "work": [
         { "mcp": "msg_send", "arguments": {
             "to": [me], "kind": "question", "blocking": true, "body": "Which cache?" } },

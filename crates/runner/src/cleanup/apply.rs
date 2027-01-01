@@ -68,7 +68,9 @@ pub fn clean(
         .iter()
         .filter(|t| {
             only.is_none_or(|o| {
-                let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                let real = |p: &Path| {
+                    terminals::platform::canonical(p).unwrap_or_else(|_| p.to_path_buf())
+                };
                 let mine = real(&t.found.path);
                 o.iter().any(|p| real(Path::new(p)) == mine)
             })

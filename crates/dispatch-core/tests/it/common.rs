@@ -198,7 +198,7 @@ impl Session {
             .path()
             .join(format!("token-{}", self.terminal_pids().len()));
         let script = format!(
-            "printf %s \"$DISPATCH_SESSION_TOKEN\" > {}.tmp && mv {0}.tmp {0}; exec sleep 1000",
+            "printf %s \"$DISPATCH_SESSION_TOKEN\" > '{}.tmp' && mv '{0}.tmp' '{0}'; exec sleep 1000",
             file.display()
         );
         let mut args = vec!["terminal", "run", &script];
@@ -330,6 +330,13 @@ pub fn within(limit: std::time::Duration, body: impl FnOnce(&Stage) + Send + 'st
             );
         }
     }
+}
+
+/// The login name this machine's core takes its person's name from.
+pub fn login() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default()
 }
 
 pub fn wait_for(mut ready: impl FnMut() -> bool) {

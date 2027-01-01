@@ -83,6 +83,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     }));
     let board = board.clone();
     register_reads(table, &board);
+    register_finds(table, &board);
     register_writes(table, &board);
     register_links(table, &board);
     share::register(table, &board);
@@ -130,6 +131,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(DocList { docs })
             },
         )
+        .reads()
         .render(render::list),
     );
     let b = board.clone();
@@ -143,9 +145,13 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 handlers::get(&b, ctx, &project, &p)
             },
         )
+        .reads()
         .positional(&["doc"])
         .render(|v| v["text"].as_str().unwrap_or("").to_owned()),
     );
+}
+
+fn register_finds(table: &mut MethodTable, board: &Board) {
     let b = board.clone();
     add(
         table,
@@ -172,6 +178,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(HitList { hits })
             },
         )
+        .reads()
         .positional(&["query"]),
     );
     let b = board.clone();

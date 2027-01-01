@@ -164,6 +164,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              build output, and totals by kind (run, project, build).",
             move |ctx, _: Nothing| terminals_blocking(|| usage(&r, ctx.kernel)),
         )
+        .reads()
         .access(Access::Overseer),
     );
     let r = runner.clone();

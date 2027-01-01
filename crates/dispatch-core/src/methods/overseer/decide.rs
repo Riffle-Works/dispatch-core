@@ -1,8 +1,9 @@
 //! `overseer.decide`: the Overseer's own tool calls (Claude Code's hook and
 //! prompt tool, Codex's approval requests), decided by the runner's policy
-//! as a run in manual mode would be. Only an exact
-//! list of its Dispatch tools is allowed outright: the ones that read, and
-//! its actions (`overseer_act`, `_create_task`, `_create_plan`,
+//! as a run in manual mode would be. Two kinds
+//! of its Dispatch tools are allowed outright: those whose method is marked
+//! as a read (`.reads()`), and an exact list with its actions
+//! (`overseer_act`, `_create_task`, `_create_plan`,
 //! `_dispatch`, `_answer`, `_edit_task`, `_message_run`,
 //! `_send_as_person`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
@@ -30,24 +31,13 @@ use super::live::{Live, say, say_with, set_waiting};
 use super::store::{self, Conversation};
 use super::{flag, look, role};
 
-/// The Dispatch tools the Overseer calls without asking, by the exact names
-/// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
+/// The Dispatch tools the Overseer calls without asking besides those whose
+/// method is marked as a read (`.reads()`), by the exact names Claude Code
+/// gives them (`mcp__<server>__<tool>`, the server `dispatch`).
 const ALLOWED: &[&str] = &[
-    "mcp__dispatch__overseer_projects",
-    "mcp__dispatch__overseer_files",
-    "mcp__dispatch__overseer_stuck",
-    "mcp__dispatch__overseer_collisions",
-    "mcp__dispatch__overseer_attention",
-    "mcp__dispatch__overseer_status",
-    "mcp__dispatch__overseer_grants",
-    "mcp__dispatch__overseer_cost",
-    "mcp__dispatch__machine_status",
-    "mcp__dispatch__worktrees_usage",
     "mcp__dispatch__worktrees_clean",
     "mcp__dispatch__overseer_clean_worktrees",
     "mcp__dispatch__overseer_add_project",
-    "mcp__dispatch__overseer_reports",
-    "mcp__dispatch__overseer_actions",
     "mcp__dispatch__overseer_act",
     "mcp__dispatch__overseer_create_task",
     "mcp__dispatch__overseer_create_plan",
@@ -58,51 +48,27 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_message_run",
     "mcp__dispatch__overseer_send_as_person",
     "mcp__dispatch__overseer_send_back",
-    "mcp__dispatch__overseer_requests",
+    "mcp__dispatch__overseer_move_run",
     "mcp__dispatch__overseer_answer_request",
     "mcp__dispatch__overseer_ask",
     // Merging, landing and changing the policy: the person's policy
     // decides inside each, never this list.
     "mcp__dispatch__run_merge",
     "mcp__dispatch__milestone_land",
-    "mcp__dispatch__policy_get",
     "mcp__dispatch__policy_set",
-    "mcp__dispatch__whoami",
-    "mcp__dispatch__agent_list",
-    "mcp__dispatch__session_get",
-    "mcp__dispatch__session_list",
-    "mcp__dispatch__task_get",
-    "mcp__dispatch__task_list",
-    "mcp__dispatch__task_next",
-    "mcp__dispatch__run_list",
-    "mcp__dispatch__run_outcome",
-    "mcp__dispatch__run_diff",
-    "mcp__dispatch__doc_list",
-    "mcp__dispatch__doc_read",
-    "mcp__dispatch__doc_search",
-    "mcp__dispatch__memory_search",
-    "mcp__dispatch__memory_read",
-    "mcp__dispatch__planning_digest",
-    "mcp__dispatch__planning_audit",
-    // Reads never ask, in any mode or turn: an ask for one only stalls it.
-    "mcp__dispatch__linear_issue",
-    "mcp__dispatch__linear_search",
-    "mcp__dispatch__gate_get",
-    "mcp__dispatch__msg_thread",
-    "mcp__dispatch__channel_list",
-    "mcp__dispatch__inbox_read",
-    "mcp__dispatch__sim_list",
     // Its own task list, and a file handed to the person it works for.
     "mcp__dispatch__plan_set",
     "mcp__dispatch__file_share",
     "mcp__dispatch__followup_add",
-    "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
     "mcp__dispatch__followup_done",
     // A watch's command asks its person through the action gate instead.
     "mcp__dispatch__watch_start",
-    "mcp__dispatch__watch_list",
     "mcp__dispatch__watch_stop",
+    // Reads that also note they were read.
+    "mcp__dispatch__memory_search",
+    "mcp__dispatch__memory_read",
+    "mcp__dispatch__inbox_read",
 ];
 
 /// Deleting a session: outright only without `force`, which stops live work
@@ -114,7 +80,14 @@ fn allowed_outright(tool: &str, input: &Value) -> bool {
     if tool == SESSION_DELETE {
         return input["force"] != Value::Bool(true);
     }
-    ALLOWED.contains(&tool)
+    reads(tool) || ALLOWED.contains(&tool)
+}
+
+/// Whether `tool`, as Claude Code names it, is a Dispatch tool that only
+/// reads: an ask for one, in any mode or turn, only stalls it.
+pub fn reads(tool: &str) -> bool {
+    tool.strip_prefix("mcp__dispatch__")
+        .is_some_and(crate::mcp::tools::only_reads)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -244,7 +217,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
     let mut folders = ctx.kernel.read(super::projects::folders)?;
     // And what its person attached in this conversation.
     let attached = super::attach::folder(&live.dir, &c.id);
-    folders.extend(std::fs::canonicalize(&attached).ok());
+    folders.extend(terminals::platform::canonical(&attached).ok());
     match look::rule(&p.tool, &p.input, stage, &folders) {
         Some(Ok(())) => return Ok(decided("allow", None, None)),
         Some(Err(why)) => {
@@ -257,7 +230,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
         return answered(ctx, &c, &p.tool, gate);
     }
     let approved = ctx.kernel.read(|conn| store::spec(conn, &c.id))?.approved;
-    let dir = std::fs::canonicalize(&live.dir).unwrap_or_else(|_| live.dir.clone());
+    let dir = terminals::platform::canonical(&live.dir).unwrap_or_else(|_| live.dir.clone());
     let call = Call {
         tool: &p.tool,
         input: &p.input,
@@ -414,7 +387,6 @@ mod tests {
         "msg_send",
         "msg_reply",
         "msg_ask",
-        "msg_wait",
         "msg_wake",
         "gate_ask",
         "channel_join",
@@ -422,16 +394,13 @@ mod tests {
         "doc_save",
         "doc_link",
         "memory_save",
-        // The person's signed-in browser, and what they said elsewhere.
+        // The person's signed-in browser.
         "browser",
-        "chat_search",
-        "chat_read",
         "sim_boot",
         "sim_build",
         "sim_install",
         "sim_launch",
         "sim_openurl",
-        "sim_screenshot",
         "sim_tap",
         "sim_swipe",
         "sim_type",
@@ -443,7 +412,7 @@ mod tests {
         "record_evidence",
         "record_mutation",
         "record_report",
-        "record_status",
+        "record_done",
         "approve",
         "linear_state",
         "linear_comment",
@@ -467,7 +436,7 @@ mod tests {
             assert!(allowed_outright(&name, &Value::Null), "{name} would ask");
         }
         let mut unsorted = Vec::new();
-        for tool in crate::mcp::tools::all() {
+        for tool in crate::mcp::tools::for_runs() {
             let name = format!("mcp__dispatch__{}", tool.name);
             if !allowed_outright(&name, &Value::Null) && !MAY_ASK.contains(&tool.name) {
                 unsorted.push(tool.name);
@@ -475,8 +444,55 @@ mod tests {
         }
         assert!(
             unsorted.is_empty(),
-            "a read is allowed outright, a write listed in MAY_ASK: {unsorted:?}"
+            "a read is marked `.reads()`, a write listed in MAY_ASK: {unsorted:?}"
         );
+    }
+
+    /// A tool named for reading is never left to ask: its method is marked
+    /// `.reads()`, or it is in `ALLOWED` because it also notes something.
+    #[test]
+    fn a_tool_named_as_a_read_never_asks() {
+        const READS: &[&str] = &[
+            "get",
+            "list",
+            "read",
+            "search",
+            "status",
+            "usage",
+            "diff",
+            "thread",
+            "wait",
+            "outcome",
+            "screenshot",
+            "digest",
+            "audit",
+            "whoami",
+        ];
+        let named: Vec<&str> = (crate::mcp::tools::for_runs().iter())
+            .chain(&crate::mcp::overseer_tools::list())
+            .map(|t| t.name)
+            .filter(|n| READS.contains(&n.rsplit('_').next().unwrap_or(n)))
+            .collect();
+        for tool in ["chat_read", "chat_search", "msg_wait", "sim_screenshot"] {
+            assert!(named.contains(&tool), "{tool} is a tool");
+        }
+        let asks: Vec<&str> = (named.into_iter())
+            .filter(|n| !allowed_outright(&format!("mcp__dispatch__{n}"), &Value::Null))
+            .collect();
+        assert!(asks.is_empty(), "these only read, yet ask: {asks:?}");
+    }
+
+    /// The mark is never on a tool that may ask, so a write cannot pass as
+    /// a read.
+    #[test]
+    fn no_tool_that_may_ask_is_marked_as_a_read() {
+        for tool in crate::mcp::tools::for_runs() {
+            assert!(
+                !(tool.reads && MAY_ASK.contains(&tool.name)),
+                "{} is both",
+                tool.name
+            );
+        }
     }
 
     /// Every Overseer tool is a read or an action whose consent the core

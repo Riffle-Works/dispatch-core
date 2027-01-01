@@ -205,7 +205,7 @@ fn list(runner: &Runner, ctx: &Ctx<'_>, p: &ListParams) -> Result<RunList, RpcEr
     let project = match &p.project {
         // A folder is matched as registered: absolute, links resolved.
         Some(key) => {
-            let key = std::fs::canonicalize(key)
+            let key = terminals::platform::canonical(key)
                 .map_or_else(|_| key.clone(), |p| p.to_string_lossy().into_owned());
             Some(crate::start::project(runner, ctx.kernel, &key)?)
         }
@@ -300,6 +300,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
             "List runs: live ones unless --all, of every project unless --project.",
             move |ctx, p: ListParams| list(&r, ctx, &p),
         )
+        .reads()
         .access(Access::Session)
         .render(render_list),
     );

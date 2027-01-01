@@ -27,7 +27,7 @@ fn opened(repo: &Repo) -> (String, String) {
     );
     let open = repo.wait_state(&id, "pr-open");
     // As git lists it: links resolved (`/tmp` is `/private/tmp` on macOS).
-    let wt = std::fs::canonicalize(open["worktree"]["path"].as_str().unwrap())
+    let wt = terminals::platform::canonical(open["worktree"]["path"].as_str().unwrap())
         .unwrap()
         .to_string_lossy()
         .into_owned();
@@ -118,7 +118,7 @@ fn ready(repo: &Repo, file: &str) -> (String, String) {
 
 fn worktree_of(repo: &Repo, id: &str) -> String {
     let run = repo.run(id);
-    std::fs::canonicalize(run["worktree"]["path"].as_str().unwrap())
+    terminals::platform::canonical(run["worktree"]["path"].as_str().unwrap())
         .unwrap()
         .to_string_lossy()
         .into_owned()
@@ -168,7 +168,7 @@ fn a_set_folder_takes_new_runs_worktrees_and_cleaning_finds_them() {
     );
     assert!(shown.get("folder").is_none(), "{shown}");
     let elsewhere = tempfile::tempdir().unwrap();
-    let folder = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let folder = terminals::platform::canonical(elsewhere.path()).unwrap();
     let set = repo.call(
         "worktrees.configure",
         &json!({ "folder": folder.to_string_lossy() }),

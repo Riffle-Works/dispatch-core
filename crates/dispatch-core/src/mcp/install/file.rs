@@ -24,7 +24,7 @@ pub fn read(path: &Path) -> Result<Option<String>, RpcError> {
 /// Write `text` to `path`; the backup of the old file, when there was one.
 pub fn replace(path: &Path, text: &str) -> Result<Option<PathBuf>, RpcError> {
     let target = if path.is_symlink() {
-        std::fs::canonicalize(path).map_err(|e| failed("follow", path, &e))?
+        terminals::platform::canonical(path).map_err(|e| failed("follow", path, &e))?
     } else {
         path.to_owned()
     };

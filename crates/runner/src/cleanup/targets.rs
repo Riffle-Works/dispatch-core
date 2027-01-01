@@ -29,7 +29,7 @@ pub struct Target {
 
 /// A path with its links resolved, so git's paths and ours compare.
 fn real(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    terminals::platform::canonical(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// Mark each found worktree: one a run knows (`runs`, by real path) or

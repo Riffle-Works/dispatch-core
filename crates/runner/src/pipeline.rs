@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Weak;
 
 use kernel::Kernel;
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use serde_json::{Value, json};
 
 use crate::aside::Aside;
@@ -58,6 +58,7 @@ pub fn work(runner: &Weak<Runner>) {
             if kernel
                 .read(|c| store::find(c, &id))
                 .is_ok_and(|now| crate::slots::is_waiting(now.reason.as_deref()))
+                || aside.unread.contains(&id)
             {
                 waiting.insert(id.clone());
             }
@@ -72,6 +73,10 @@ pub fn work(runner: &Weak<Runner>) {
 pub(crate) fn fail(runner: &Runner, kernel: &Kernel, id: &str, err: &RpcError) {
     let why = format!("the runner could not go on: {}", err.message);
     let _ = runner.update(kernel, id, |run| {
+        // Stopped or landed: a step that failed does not change that.
+        if run.state.is_over() {
+            return Ok(());
+        }
         run.state = RunState::Failed;
         // Over, so its task goes back (releasing never fails, so this does
         // not come round again).
@@ -174,24 +179,76 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// Take `action` from run `id`; false when something else is pending by now
+/// (its person stopped it), which then comes round by itself.
+fn take_pending(
+    runner: &Runner,
+    kernel: &Kernel,
+    id: &str,
+    action: &Action,
+) -> Result<bool, RpcError> {
+    let (_, mine) = runner.update(kernel, id, |r| {
+        let mine = r.pending.as_ref() == Some(action);
+        if mine {
+            r.pending = None;
+        }
+        Ok(mine)
+    })?;
+    Ok(mine)
+}
+
+/// A run that is over, whose project is gone: nothing is left to tidy.
+fn drop_over(
+    runner: &Runner,
+    kernel: &Kernel,
+    run: &Run,
+    action: &Action,
+    err: &RpcError,
+) -> Result<(), RpcError> {
+    if !take_pending(runner, kernel, &run.id, action)? {
+        return Ok(());
+    }
+    let said = format!("its last step was left undone: {}", err.message);
+    runner.log(kernel, &run.id, "error", &said)
+}
+
 fn carry_out(
     runner: &Runner,
     kernel: &Kernel,
     run: &Run,
     aside: &mut Aside,
 ) -> Result<(), RpcError> {
-    let cx = Ctx::of(runner, kernel, &run.project)?;
     let Some(action) = run.pending.clone() else {
         return Ok(());
     };
+    let cx = match Ctx::of(runner, kernel, &run.project) {
+        Ok(cx) => cx,
+        Err(err) if run.state.is_over() => {
+            return match project(runner, kernel, &run.project) {
+                Err(gone) if gone.kind == ErrorKind::NotFound => {
+                    drop_over(runner, kernel, run, &action, &gone)
+                }
+                // Its settings cannot be read just now: what ends it stays
+                // pending until they can.
+                _ => {
+                    if aside.unread.insert(run.id.clone()) {
+                        let said = format!("what ends it waits: {}", err.message);
+                        runner.log(kernel, &run.id, "error", &said)?;
+                    }
+                    Ok(())
+                }
+            };
+        }
+        Err(err) => return Err(err),
+    };
+    aside.unread.remove(&run.id);
     if action == Action::Check {
         return aside.check(cx, run);
     }
     // Taken first: an action that fails is not retried forever.
-    runner.update(kernel, &run.id, |r| {
-        r.pending = None;
-        Ok(())
-    })?;
+    if !take_pending(runner, kernel, &run.id, &action)? {
+        return Ok(());
+    }
     match action {
         Action::Nothing | Action::Check => Ok(()),
         Action::Retired => cx.log(

@@ -24,9 +24,11 @@ use super::pipe_owner::pipe_server;
 
 use crate::frame::Signal;
 
-/// `CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS`: no console of the
-/// starter's, and no Ctrl-C meant for it.
-const DETACH_FLAGS: u32 = 0x0000_0200 | 0x0000_0008;
+/// `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`: no console of the
+/// starter's, and no Ctrl-C meant for it. It gets a console of its own that
+/// shows no window, which what it starts shares: with none at all
+/// (`DETACHED_PROCESS`), each `git` it ran would open a window.
+const DETACH_FLAGS: u32 = 0x0000_0200 | 0x0800_0000;
 const ERROR_PIPE_BUSY: i32 = 231;
 const ERROR_NO_DATA: i32 = 232;
 const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
@@ -290,7 +292,7 @@ pub fn connect(path: &Path) -> io::Result<Stream> {
     }
 }
 
-/// Start `cmd` with no console of its starter's and in its own process
+/// Start `cmd` with a windowless console of its own and in its own process
 /// group, so a Ctrl-C meant for the starter never reaches it. It gets none
 /// of the starter's own stdio handles (see `own_stdio`).
 pub fn detach(cmd: &mut Command) -> &mut Command {
@@ -377,13 +379,22 @@ pub fn make_executable(_path: &Path) -> io::Result<()> {
 }
 
 /// The POSIX shell that runs a command line written for `sh -c`: Git for
-/// Windows' `sh`, found on `PATH`.
-pub const POSIX_SH: &str = "sh";
+/// Windows' `sh`, which [`super::program`] finds.
+pub const POSIX_SH: &str = "/bin/sh";
+
+/// The shell a person's own terminal opens.
+pub fn login_shell() -> String {
+    ["pwsh.exe", "powershell.exe"]
+        .into_iter()
+        .map(super::program)
+        .find(|p| Path::new(p).is_absolute())
+        .unwrap_or_else(|| "cmd.exe".into())
+}
 
 /// `command` run by [`POSIX_SH`] with nothing on its stdin. Nothing here
 /// ends it when this process dies; [`signal_group`] ends it and its children.
 pub fn tied_shell(command: &str) -> Command {
-    let mut cmd = Command::new(POSIX_SH);
+    let mut cmd = Command::new(super::program(POSIX_SH));
     cmd.arg("-c").arg(command).stdin(Stdio::null());
     cmd
 }
@@ -414,3 +425,39 @@ pub fn left_behind(_group: u32) -> bool {
 pub fn in_group(_pid: u32, _group: u32) -> bool {
     false
 }
+
+/// The person's own folder: `HOME` where something set it (Git Bash does),
+/// else what Windows calls it.
+pub fn user_home() -> Option<std::path::PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(std::path::PathBuf::from)
+        .find(|h| h.is_absolute())
+}
+
+/// `path` canonicalized, in the form other programs take. Windows
+/// canonicalizes to a verbatim `\\?\` path, which git reads as no file at
+/// all; a drive or share path means the same and every program opens it.
+pub fn canonical(path: impl AsRef<Path>) -> io::Result<std::path::PathBuf> {
+    Ok(plain(path.as_ref().canonicalize()?))
+}
+
+/// A verbatim path as a plain one, when it has one: `\\?\C:\x` is
+/// `C:\x` and `\\?\UNC\host\share` is `\\host\share`.
+fn plain(path: std::path::PathBuf) -> std::path::PathBuf {
+    let text = path.to_string_lossy().into_owned();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return std::path::PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => std::path::PathBuf::from(rest),
+        _ => path,
+    }
+}
+
+/// What a new pseudo console asks before its program runs, and the answer:
+/// where the cursor is (`portable-pty` makes it inherit one). Until it hears,
+/// it shows nothing and the program waits, so the holder answers itself: the
+/// top left, as a fresh screen has it.
+pub const PTY_ASKS: Option<(&[u8], &[u8])> = Some((b"\x1b[6n", b"\x1b[1;1R"));

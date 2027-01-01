@@ -18,7 +18,7 @@ fn bypass() -> Value {
 }
 
 /// Another build holds the machine's only check slot.
-fn hold_slot(repo: &Repo) -> File {
+pub(super) fn hold_slot(repo: &Repo) -> File {
     let dir = repo.session.home.path().join("check-slots");
     std::fs::create_dir_all(&dir).unwrap();
     let held = File::create(dir.join("0.lock")).unwrap();
@@ -35,16 +35,16 @@ fn queue(command: &str, pid: &std::path::Path) -> Value {
     ) } })
 }
 
-fn status(done: bool, left: &str) -> Value {
+pub(super) fn status(done: bool, left: &str) -> Value {
     let mut arguments = json!({ "done": done });
     if !left.is_empty() {
         arguments["left"] = json!(left);
     }
-    json!({ "mcp": "record_status", "arguments": arguments })
+    json!({ "mcp": "record_done", "arguments": arguments })
 }
 
 /// Work that commits `src/a.txt`, leaves a slot job queued and says nothing.
-fn leaves_a_job(command: &str, pid: &std::path::Path, then: &Value) -> Value {
+pub(super) fn leaves_a_job(command: &str, pid: &std::path::Path, then: &Value) -> Value {
     json!({
         "echoPrompt": true,
         "work": [
@@ -55,7 +55,7 @@ fn leaves_a_job(command: &str, pid: &std::path::Path, then: &Value) -> Value {
     })
 }
 
-fn waits_on_job(r: &Value) -> bool {
+pub(super) fn waits_on_job(r: &Value) -> bool {
     r["completion"]["waiting"][0]["state"] == "queued" && r["phase"].is_null()
 }
 

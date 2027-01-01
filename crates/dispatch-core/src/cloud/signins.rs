@@ -55,7 +55,7 @@ pub fn gather(shell: &dyn Shell, claude_token: Option<&str>) -> (Vec<SignIn>, Ve
     let github = gh
         .ok
         .then(|| (gh.stdout.trim().to_owned(), "gh auth token"));
-    let codex_file = std::env::var_os("HOME")
+    let codex_file = terminals::platform::user_home()
         .map(|h| std::path::Path::new(&h).join(".codex/auth.json"))
         .and_then(|p| std::fs::read_to_string(p).ok());
     let codex = codex_file.map(|text| (text, "~/.codex/auth.json"));

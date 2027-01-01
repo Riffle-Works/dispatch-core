@@ -41,7 +41,7 @@ fn shell(settings: &Value, command: &str) {
     let env = settings["env"]["CLAUDE_ENV_FILE"].as_str();
     let env = env.and_then(|f| std::fs::read_to_string(f).ok());
     let whole = format!("{}{command}", env.unwrap_or_default());
-    let mut sh = std::process::Command::new("/bin/sh");
+    let mut sh = std::process::Command::new(terminals::platform::program("/bin/sh"));
     let _ = terminals::platform::detach(sh.arg("-c").arg(whole)).output();
 }
 

@@ -92,6 +92,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
                 }
             },
         )
+        .reads()
         .positional(&["run"])
         .render(render)
         .access(Access::Session),

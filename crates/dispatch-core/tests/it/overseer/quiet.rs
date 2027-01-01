@@ -36,10 +36,7 @@ fn wait_items(repo: &Repo, ready: impl Fn(&[Value]) -> bool) -> Vec<Value> {
 fn what_waits_carries_what_the_agent_asks_as_one_labeled_line() {
     let repo = repo();
     let task = repo.task("Ask things", &["made.txt"]);
-    let me = format!(
-        "human:{}",
-        std::env::var("USER").unwrap_or_default().to_lowercase()
-    );
+    let me = format!("human:{}", crate::common::login().to_lowercase());
     let script = json!({ "work": [
         { "mcp": "msg_send", "arguments": {
             "to": [me], "kind": "question", "blocking": true,
@@ -135,10 +132,7 @@ fn a_flag_answered_before_its_turn_starts_wakes_nobody() {
     let repo = repo();
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
     let task = repo.task("Ask and wait", &[]);
-    let me = format!(
-        "human:{}",
-        std::env::var("USER").unwrap_or_default().to_lowercase()
-    );
+    let me = format!("human:{}", crate::common::login().to_lowercase());
     let script = json!({ "work": [
         { "mcp": "msg_send", "arguments": {
             "to": [me], "kind": "question", "blocking": true, "body": "Which cache?" } },

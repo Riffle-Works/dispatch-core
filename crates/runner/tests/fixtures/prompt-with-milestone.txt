@@ -32,4 +32,4 @@ Commit your work (git add / git commit) before finishing — an uncommitted work
 
 When the task asks only for an answer (a survey, an audit, a question) and rightly ends with no file changed, call `record_report` with what you found as your last step. Without it, a run that changed nothing is marked failed. Never use it for a task that asked for a change.
 
-As the last step of every turn, after your last commit, call `record_status` with `done: true` only when the task is finished, committed and checked, else with `done: false` and what is `left`. Dispatch goes by this, never by your summary: until you say you are done, the run is not ready and nothing opens or merges.
+As the last step of every turn, after your last commit, call `record_done` with `done: true` only when the task is finished, committed and checked, else with `done: false` and what is `left`. Dispatch goes by this, never by your summary: until you say you are done, the run is not ready and nothing opens or merges.

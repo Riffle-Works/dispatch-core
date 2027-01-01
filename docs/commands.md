@@ -223,6 +223,7 @@ Commands:
   dispatch-core overseer lead               Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer leads              Who leads each project, and whom a server last named for its team.
   dispatch-core overseer messageRun         Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
+  dispatch-core overseer moveRun            Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.
   dispatch-core overseer next               Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.
   dispatch-core overseer open               Open a conversation with this machine's Overseer.
   dispatch-core overseer projects           This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
@@ -284,17 +285,27 @@ Commands:
   dispatch-core project workspaces          The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each.
   dispatch-core reaction list               The reactions on a task, comment or update, and who made each.
   dispatch-core reaction toggle             React to a task, comment or update with an emoji; the same again takes it back.
+  dispatch-core run bring                   Bring a run here from another of your machines, and go on with it.
   dispatch-core run decide                  Decide a tool call the run's agent wants to make.
   dispatch-core run diff                    A run's changes against its base: each file with its status, counts and hunks.
+  dispatch-core run export                  Put a run in a file, to go on with it on another computer.
   dispatch-core run finish                  Say the run's current agent phase is over.
   dispatch-core run get                     Show one run.
   dispatch-core run heard                   What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
   dispatch-core run hello                   What a run's host starts: its phase, agent, prompt and caps.
+  dispatch-core run import                  Go on with a run from another computer, from the file `run.export` wrote.
   dispatch-core run list                    List runs: live ones unless --all, of every project unless --project.
   dispatch-core run log                     Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge                   Merge a run.
   dispatch-core run message                 Say something to a run's agent, as its person.
+  dispatch-core run move                    Move a run to another of your machines, where it goes on.
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
+  dispatch-core run parcelCheck             For `run.move`: find a run's project here, or clone it, before the run stops.
+  dispatch-core run parcelDrop              For `run.bring`: forget a packed run that arrived.
+  dispatch-core run parcelGet               For `run.bring`: a piece of a packed run.
+  dispatch-core run parcelPack              For `run.bring`: stop a run and pack it, to be taken in pieces.
+  dispatch-core run parcelPut               For `run.move`: keep a piece of a packed run here.
+  dispatch-core run parcelSource            For `run.bring`: the project a run is in, as another machine can find it.
   dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
@@ -3345,14 +3356,14 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--folder <string>] [--name <string>] [--watch <object>] [--security] [--on <string>] [--milestone <string>] [--policy <object>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--folder <string>] [--name <string>] [--watch <object>] [--security] [--on <string>] [--from <string>] [--milestone <string>] [--policy <object>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
-Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
+Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why. A dispatch with `context` or `on`, and any kind their policy says to ask about, always waits: without `context`, their words this turn are enough, for at most 10 actions on one message. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `move-run` (a run to machine `on`, or here `from` one), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -3373,7 +3384,8 @@ Inputs:
   --name           optional. For `add-project`: what to call it; its folder's name when left out.
   --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
   --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
-  --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here.
+  --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here. For `move-run`: the machine the run goes to.
+  --from           optional. For `move-run`: the machine to bring the run here from, in place of `on`.
   --milestone      optional. For `dispatch-milestone`: the milestone whose tasks it starts.
   --policy         optional. For `set-policy`: the change to the person's policy.
 
@@ -3710,14 +3722,16 @@ Usage: dispatch-core overseer dispatch --project <string> --task <string> [--age
 
 Dispatch a run on a task that exists.
 
-Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.
+Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why.
+
+With `context` it always waits: your person must see your notes first. Leave `context` out unless the run needs it, and their words this turn are enough. It also waits when their policy says to ask, when they did not ask for it this turn, and past 10 actions on one message of theirs. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it.
 
 Inputs:
   --project        required. The project: its id or name.
   --task           required. 
   --agent          optional. `claude` (the default) or `codex`.
   --model          optional. The model, for agents that take one.
-  --context        optional. Notes for the run, added to its opening prompt as the Overseer's; the task's description comes first.
+  --context        optional. Notes for the run, added to its opening prompt as the Overseer's; the task's description comes first. With any, it always asks its person.
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.dispatch`. Add --json for the raw result.
@@ -3884,6 +3898,25 @@ Inputs:
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.messageRun`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer moveRun`
+
+```text
+Usage: dispatch-core overseer moveRun --project <string> --run <string> [--to <string>] [--from <string>] [--why <string>]
+
+Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.
+
+Its agent stops on the one and goes on on the other, under that machine's own sign-in. It always asks its person through a gate, whatever they granted: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --run            required. The run's id. With `from`, its id there, or the one it had here before it was moved there.
+  --to             optional. The machine it goes on, as `machine_status` names it.
+  --from           optional. The machine to bring it here from. Give this or `to`.
+  --why            optional. Why, for the person deciding.
+
+Calls `overseer.moveRun`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer next`
@@ -4798,6 +4831,22 @@ Inputs:
 Calls `reaction.toggle`. Add --json for the raw result.
 ```
 
+## `dispatch-core run bring`
+
+```text
+Usage: dispatch-core run bring <run> --from <string>
+
+Bring a run here from another of your machines, and go on with it.
+
+`run.move`, asked from the other end: only one of the two has to reach the other.
+
+Inputs:
+  <run>            required. The run's id there, or the one it had here before it moved there.
+  --from           required. The machine it is on, as `machine list` names it.
+
+Calls `run.bring`. Add --json for the raw result.
+```
+
 ## `dispatch-core run decide`
 
 ```text
@@ -4830,6 +4879,23 @@ Inputs:
   <run>            required. The run's id.
 
 Calls `run.diff`. Add --json for the raw result.
+```
+
+## `dispatch-core run export`
+
+```text
+Usage: dispatch-core run export <run> <file> [--replace]
+
+Put a run in a file, to go on with it on another computer.
+
+Its agent stops here. The file holds the run's commits and uncommitted files, its log, its task and its agent's conversation, so keep it to yourself. It holds no sign-in, and nothing git ignores. Open it with `run.import`, here or there.
+
+Inputs:
+  <run>            required. The run's id.
+  <file>           required. The file to write, or a folder to write it in. Relative paths are resolved against the caller's working directory before they are sent.
+  --replace        optional. Write over a file that is there.
+
+Calls `run.export`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run finish`
@@ -4884,6 +4950,25 @@ What a run's host starts: its phase, agent, prompt and caps.
 Called by the run's own session.
 
 Calls `run.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core run import`
+
+```text
+Usage: dispatch-core run import [<file>] [--received <string>] [--project <string>] [--fresh] [--mode <string>]
+
+Go on with a run from another computer, from the file `run.export` wrote.
+
+Its agent goes on here, in its conversation, under this computer's own sign-in, which may be another account. Its project is found by its repo, or cloned. Its task is the same one where both share a board, else a new one.
+
+Inputs:
+  <file>           optional. The file `run.export` wrote.
+  --received       optional. For another of your machines: the name of the parcel it sent.
+  --project        optional. The project here, when it is not found by its repo: its id, name or folder.
+  --fresh          optional. Leave the agent's conversation behind: a new agent goes on from the run's commits and files.
+  --mode           optional. Who answers tool calls here. Left out: as it was, except that a run from a file never comes in with `bypassPermissions`.
+
+Calls `run.import`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run list`
@@ -4954,6 +5039,22 @@ Inputs:
 Calls `run.message`. Add --json for the raw result.
 ```
 
+## `dispatch-core run move`
+
+```text
+Usage: dispatch-core run move <run> --to <string>
+
+Move a run to another of your machines, where it goes on.
+
+As `run.export` and `run.import`, over the link. If that machine does not take it, it goes on here.
+
+Inputs:
+  <run>            required. The run's id.
+  --to             required. The machine it goes on, as `machine list` names it.
+
+Calls `run.move`. Add --json for the raw result.
+```
+
 ## `dispatch-core run outcome`
 
 ```text
@@ -4966,6 +5067,88 @@ Inputs:
   --wait-ms        optional. Until the run settles, hold the call up to this long (50000 at most) instead of answering at once.
 
 Calls `run.outcome`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelCheck`
+
+```text
+Usage: dispatch-core run parcelCheck --source <object> [--been <array>]
+
+For `run.move`: find a run's project here, or clone it, before the run stops.
+
+Inputs:
+  --source         required. The run's project, in words another computer can find its own by.
+  --been           optional. 
+
+Calls `run.parcelCheck`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelDrop`
+
+```text
+Usage: dispatch-core run parcelDrop --name <string>
+
+For `run.bring`: forget a packed run that arrived.
+
+Inputs:
+  --name           required. 
+
+Calls `run.parcelDrop`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelGet`
+
+```text
+Usage: dispatch-core run parcelGet --name <string> --at <integer>
+
+For `run.bring`: a piece of a packed run.
+
+Inputs:
+  --name           required. 
+  --at             required. 
+
+Calls `run.parcelGet`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelPack`
+
+```text
+Usage: dispatch-core run parcelPack --run <string>
+
+For `run.bring`: stop a run and pack it, to be taken in pieces.
+
+Inputs:
+  --run            required. 
+
+Calls `run.parcelPack`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelPut`
+
+```text
+Usage: dispatch-core run parcelPut --name <string> --at <integer> --data <string>
+
+For `run.move`: keep a piece of a packed run here.
+
+Inputs:
+  --name           required. 
+  --at             required. Where this piece starts: what is here already must end there.
+  --data           required. Its bytes, base64.
+
+Calls `run.parcelPut`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelSource`
+
+```text
+Usage: dispatch-core run parcelSource --run <string>
+
+For `run.bring`: the project a run is in, as another machine can find it.
+
+Inputs:
+  --run            required. 
+
+Calls `run.parcelSource`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run record`
@@ -5771,7 +5954,7 @@ Usage: dispatch-core slot run [--wait <seconds>] -- <command>...
 
 Run a heavy command once one of this machine's check slots is free.
 
-The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
+The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Who asked first gets the next one. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 
 With `--wait <seconds>` it gives up after that long without a slot: the command never ran, and it exits with 75. Use it where the caller has a time limit of its own.
 

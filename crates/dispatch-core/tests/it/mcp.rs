@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use terminals::platform::Canonical as _;
 
 use serde_json::{Value, json};
 
@@ -123,7 +124,7 @@ fn two_mcp_processes_in_one_repo_see_each_other_in_agent_list() {
     let listed = one.tool("agent_list", &json!({}))["structuredContent"].clone();
     let agents = listed["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 2, "{listed}");
-    let cwd = repo.path().canonicalize().unwrap();
+    let cwd = repo.path().canonical().unwrap();
     for agent in agents {
         assert_eq!(agent["online"], true);
         assert_eq!(agent["cwd"], cwd.to_str().unwrap(), "both work in the repo");

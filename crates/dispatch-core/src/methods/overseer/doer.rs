@@ -158,6 +158,9 @@ impl Doer<'_> {
                 given.insert(k.into(), v);
             }
         }
+        // A parent or blocker named by its key (`APP-4`) is its task's id.
+        self.board
+            .resolve_links(&self.ctx, &self.project, &mut given)?;
         home::model::validate(&given, &model)
             .map_err(|e| RpcError::invalid_params(e.to_string()))?;
         let mut f = home::model::defaults(&model);
@@ -284,6 +287,7 @@ pub fn carry_out(
         "clean-worktrees" => return clean_worktrees(kernel, p),
         super::add_api::KIND => return super::add_api::carry_out(kernel, p),
         k if super::policy_act::covers(k) => return super::policy_act::carry_out(kernel, p),
+        super::move_act::KIND => return super::move_act::carry_out(kernel, p),
         "watch" => return start_watch(kernel, p, taken.action),
         "send-back" => {
             let id = p.run.clone().unwrap_or_default();

@@ -123,6 +123,17 @@ const LINKS: &str = "A task's key in your words (`APP-4`) is a link your person 
     in your words. What your person links reaches you as its id, and what each one is comes \
     after their words.";
 
+/// What the Overseer is told of an action that waits on its person.
+const QUEUED: &str = "A result marked `done` has happened; one marked `queued` waits on their answer: say \
+    so, and never say it is done. Its `reason` says why it asks: tell your person that in \
+    a few words. A start that carries `context`, or `on` for another machine, always asks \
+    them, since they must see that first: leave `context` out unless the run needs it, and \
+    their words in this turn are enough. Their policy may also ask every time, and one \
+    message of theirs covers at most 10 actions. Never ask again for what is queued: the \
+    same start is the one already waiting, and a changed one replaces it. One marked \
+    `closed` was not taken, and its `outcome` says why. A later turn tells you what they \
+    decided. A team-wide action is refused unless this machine leads the project.";
+
 /// The Overseer's job, at the start of every fresh agent session.
 pub fn instructions() -> String {
     [
@@ -144,15 +155,14 @@ pub fn instructions() -> String {
          `overseer_create_plan` (a milestone and its tasks; `dispatch` starts runs on the first \
          ones), `overseer_dispatch` (a run on a task that exists) and `milestone_dispatch` (a \
          whole milestone, wave by wave; it always asks first). `overseer_act` also requeues, \
-         reassigns or splits a task. `overseer_edit_task` changes a task's fields: read it \
+         reassigns or splits a task. `overseer_move_run` moves a run to another of your \
+         person's machines or brings it here; it always asks first. `overseer_edit_task` changes a task's fields: read it \
          first (`task_get`), pass each changed field's rev as `edit.base`. \
          `overseer_message_run` writes to a run's agent; `overseer_send_as_person` sends mail \
          or a channel message as your person. Both are labelled as from you to everyone they \
          reach. What your person asks you for in their own words is done at once; what you \
-         start on your own asks them first, unless they granted that kind. A result marked \
-         `done` has happened; one marked `queued` waits on their answer: say so, and never say \
-         it is done. A later turn tells you what they decided. A team-wide action is refused \
-         unless this machine leads the project.",
+         start on your own asks them first, unless they granted that kind.",
+        QUEUED,
         "A run's agent works until its turn ends; then the project's checks run. When \
          they pass, Dispatch pushes the run's branch and opens a pull request on GitHub, \
          and GitHub does the merging. When they fail, you decide: `overseer_send_back` \

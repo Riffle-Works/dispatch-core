@@ -6,6 +6,9 @@
 //! conversation, on its next turn. A decision leaves a record: a line in
 //! the conversation and a comment on the task it touched.
 
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
+
 use kernel::Kernel;
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
@@ -20,7 +23,8 @@ use super::act_consent::{consent_now, plan_only};
 use super::consent::Consent;
 use super::live::say;
 use super::policy::Mode;
-use super::{act_gate, names, policy_act, policy_bind, role, words};
+use super::start_ask::{self, Once};
+use super::{act_gate, names, policy_act, policy_bind, role, start_once, waits, words};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -44,6 +48,10 @@ pub const MIGRATIONS: &[Migration] = &[
         sql: "ALTER TABLE overseer_actions ADD COLUMN consent TEXT;
               ALTER TABLE overseer_actions ADD COLUMN made TEXT;",
     },
+    Migration {
+        id: "overseer/0018-action-reason",
+        sql: "ALTER TABLE overseer_actions ADD COLUMN reason TEXT;",
+    },
 ];
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -59,11 +67,16 @@ pub struct Action {
     pub summary: String,
     /// `queued` (waiting on its person), `done`, `denied` (not taken),
     /// `failed` (approved, but refused: by the rules, say, when this core
-    /// does not lead) or `planned` (asked in an automation's dry run:
-    /// never taken).
+    /// does not lead), `closed` (a start the core closed, unanswered or
+    /// not: its task got a run or is finished, or a newer request replaced
+    /// it; `outcome` says which) or `planned` (asked in an automation's dry
+    /// run: never taken).
     pub state: String,
     /// The gate its person answers, when it asked.
     pub gate: Option<String>,
+    /// Why it asked its person rather than going ahead, in plain words.
+    /// None when it never asked.
+    pub reason: Option<String>,
     /// What came of it.
     pub outcome: Option<String>,
     /// Whether it has happened: report it as done only when this is set.
@@ -113,6 +126,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Action> {
         .unwrap_or_default();
     Ok(Action {
         consent: r.get(6)?,
+        reason: r.get(8)?,
         tasks: made.tasks,
         runs: made.runs,
         id: r.get(0)?,
@@ -126,7 +140,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Action> {
     })
 }
 
-const COLUMNS: &str = "id, params, summary, gate, state, outcome, consent, made";
+const COLUMNS: &str = "id, params, summary, gate, state, outcome, consent, made, reason";
 
 fn list(conn: &Connection, only_queued: bool) -> Result<Vec<Action>, RpcError> {
     let filter = if only_queued {
@@ -339,6 +353,62 @@ fn pin_project(
     Ok(Some(found))
 }
 
+/// What the action does, for its gate: for a run's watch, `for_run`.
+fn summarize(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: Option<&crate::methods::project::Project>,
+    p: &ActParams,
+    for_run: Option<&str>,
+) -> String {
+    let ids = [
+        p.task.as_str(),
+        p.run.as_deref().unwrap_or(""),
+        p.milestone.as_deref().unwrap_or(""),
+    ];
+    // A watch's summary shows its command exactly as it will run.
+    if let Some(said) = for_run {
+        said.to_owned()
+    } else if let (false, Some(project)) = (p.kind == "watch", project) {
+        names::rename(
+            &act::summary(p),
+            &names::id_names(ctx.kernel, board, project, &ids),
+        )
+    } else {
+        act::summary(p)
+    }
+}
+
+/// A task or milestone named by its key (`APP-4`) is pinned by its id too,
+/// so every action finds it and one start is not taken for two.
+fn by_id(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: Option<&crate::methods::project::Project>,
+    asked: &ActParams,
+) -> Result<ActParams, RpcError> {
+    let id = |text: &str| match project {
+        Some(p) if !text.is_empty() => board.resolve(ctx, p, text),
+        _ => Ok(text.to_owned()),
+    };
+    Ok(ActParams {
+        task: id(&asked.task)?,
+        milestone: asked.milestone.as_deref().map(id).transpose()?,
+        ..asked.clone()
+    })
+}
+
+/// Keep why action `id` waits on its person.
+fn because(kernel: &Kernel, id: &str, reason: &str) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        w.conn().execute(
+            "UPDATE overseer_actions SET reason = ?2 WHERE id = ?1",
+            (id, reason),
+        )?;
+        Ok(())
+    })
+}
+
 fn ask(
     board: &Board,
     ctx: &Ctx<'_>,
@@ -353,6 +423,7 @@ fn ask(
     act::check(asked).map_err(RpcError::invalid_params)?;
     let project = pin_project(ctx, asked)?;
     let project_id = project.as_ref().map(|p| p.id.clone()).unwrap_or_default();
+    let asked = &by_id(board, ctx, project.as_ref(), asked)?;
     // The core reads a milestone's tasks for the gate and binds the approval
     // to them as they stand; the Overseer cannot.
     let (counted, bound) = match asked.milestone.as_deref() {
@@ -377,22 +448,7 @@ fn ask(
         _ => None,
     };
     let id = id.map_or_else(|| format!("a-{}", kernel::random_hex(4)), str::to_owned);
-    let ids = [
-        p.task.as_str(),
-        p.run.as_deref().unwrap_or(""),
-        p.milestone.as_deref().unwrap_or(""),
-    ];
-    // A watch's summary shows its command exactly as it will run.
-    let summary = if let Some(said) = for_run {
-        said.to_owned()
-    } else if let (false, Some(project)) = (p.kind == "watch", &project) {
-        names::rename(
-            &act::summary(p),
-            &names::id_names(ctx.kernel, board, project, &ids),
-        )
-    } else {
-        act::summary(p)
-    };
+    let summary = summarize(board, ctx, project.as_ref(), p, for_run);
     let now = kernel::now_ms();
     ctx.kernel.write(|w| {
         w.conn().execute(
@@ -420,7 +476,17 @@ fn ask(
     } else {
         Mode::Ask
     };
-    act_gate::raise(
+    let mut reason = waits::why(ctx, conversation.as_deref(), p)?;
+    // Held until the gate is raised, so the next start sees this one.
+    let _asking = (p.kind == start_once::KIND).then(start_once::asking);
+    if p.kind == start_once::KIND {
+        match start_ask::once(board, ctx.kernel, &id, conversation.as_deref(), p, reason)? {
+            Once::Ask(why) => reason = why,
+            Once::Instead(action) => return Ok(*action),
+        }
+    }
+    because(ctx.kernel, &id, &reason)?;
+    let raised = act_gate::raise(
         ctx.kernel,
         &act_gate::Raise {
             caller: ctx.caller,
@@ -433,63 +499,100 @@ fn ask(
             mode,
             p,
         },
-    )?;
-    ctx.kernel.read(|c| {
+    );
+    if let Err(err) = raised {
+        // Nobody can answer it: said so, rather than left waiting.
+        let outcome = Outcome::said(format!("it could not be asked: {}", err.message));
+        let settled = Settled {
+            state: "failed",
+            outcome: &outcome,
+            consent: None,
+        };
+        record(ctx.kernel, &id, &settled, None)?;
+        return Err(err);
+    }
+    get(ctx.kernel, &id)
+}
+
+pub(super) fn get(kernel: &Kernel, id: &str) -> Result<Action, RpcError> {
+    kernel.read(|c| {
         Ok(c.query_row(
             &format!("SELECT {COLUMNS} FROM overseer_actions WHERE id = ?1"),
-            [&id],
+            [id],
             row,
         )?)
     })
 }
 
-/// Carry out or drop every queued action its person has answered.
+/// Carry out or drop every queued action its person has answered, and close
+/// the starts no longer needed. One that cannot be settled holds up no other.
 pub fn settle(board: &Board, kernel: &Kernel) -> Result<(), RpcError> {
     for action in kernel.read(|c| list(c, true))? {
-        let Some(gate) = &action.gate else { continue };
-        let got = kernel.call(runner::operator(), "gate.get", json!({ "gate": gate }))?;
-        let Some(answer) = got.get("answer").filter(|a| !a.is_null()) else {
-            continue;
-        };
-        let (p, _) = kernel.read(|c| params_of(c, &action.id))?;
-        // A yes covers only what it was shown: moved since, it lapses and
-        // asks again. A target that cannot be read any more has moved.
-        if answer["choice"] == "approve" && policy_bind::lapsed(kernel, &p).unwrap_or(true) {
-            let text = match act_gate::again(kernel, &action.id, &got["gate"], &p) {
-                Ok(new) => format!(
-                    "it changed since your person said yes (its head or checks moved); \
-                     asked again as action {new}"
-                ),
-                Err(e) => format!(
-                    "it changed since your person said yes, and was not asked again: {}",
-                    e.message
-                ),
-            };
-            let outcome = Outcome::said(text.clone());
-            let settled = Settled {
-                state: "failed",
-                outcome: &outcome,
-                consent: None,
-            };
-            let tell = format!("The {} you asked for was not taken: {text}.", p.kind);
-            record(kernel, &action.id, &settled, Some(&tell))?;
-        } else if answer["choice"] == "approve" {
-            take(board, kernel, &action.id, &p, Consent::Gate)?;
-        } else {
-            let said = answer["body"].as_str().unwrap_or("deny");
-            let outcome =
-                Outcome::said(format!("your person denied it ({said}); it was not taken"));
-            let text = format!(
-                "The {} you asked for was denied: {said}. It was not taken.",
-                p.kind
-            );
-            let settled = Settled {
-                state: "denied",
-                outcome: &outcome,
-                consent: None,
-            };
-            record(kernel, &action.id, &settled, Some(&text))?;
+        if let Err(err) = settle_one(board, kernel, &action) {
+            say_once(format!("overseer: settle {}: {}", action.id, err.message));
         }
+    }
+    start_once::drop_repeats(board, kernel)
+}
+
+/// Log what went wrong, once: the worker meets it again every round.
+fn say_once(problem: String) {
+    static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
+    if !said.contains(&problem) {
+        crate::server::log(&problem);
+        said.insert(problem);
+    }
+}
+
+fn settle_one(board: &Board, kernel: &Kernel, action: &Action) -> Result<(), RpcError> {
+    let Some(gate) = &action.gate else {
+        return Ok(());
+    };
+    let got = kernel.call(runner::operator(), "gate.get", json!({ "gate": gate }))?;
+    let (p, _) = kernel.read(|c| params_of(c, &action.id))?;
+    if start_once::settled(board, kernel, &action.id, &p, &got["answer"])? {
+        return Ok(());
+    }
+    let Some(answer) = got.get("answer").filter(|a| !a.is_null()) else {
+        return Ok(());
+    };
+    // A yes covers only what it was shown: moved since, it lapses and
+    // asks again. A target that cannot be read any more has moved.
+    if answer["choice"] == "approve" && policy_bind::lapsed(kernel, &p).unwrap_or(true) {
+        let text = match act_gate::again(kernel, &action.id, &got["gate"], &p) {
+            Ok(new) => format!(
+                "it changed since your person said yes (its head or checks moved); \
+                 asked again as action {new}"
+            ),
+            Err(e) => format!(
+                "it changed since your person said yes, and was not asked again: {}",
+                e.message
+            ),
+        };
+        let outcome = Outcome::said(text.clone());
+        let settled = Settled {
+            state: "failed",
+            outcome: &outcome,
+            consent: None,
+        };
+        let tell = format!("The {} you asked for was not taken: {text}.", p.kind);
+        record(kernel, &action.id, &settled, Some(&tell))?;
+    } else if answer["choice"] == "approve" {
+        take(board, kernel, &action.id, &p, Consent::Gate)?;
+    } else {
+        let said = answer["body"].as_str().unwrap_or("deny");
+        let outcome = Outcome::said(format!("your person denied it ({said}); it was not taken"));
+        let text = format!(
+            "The {} you asked for was denied: {said}. It was not taken.",
+            p.kind
+        );
+        let settled = Settled {
+            state: "denied",
+            outcome: &outcome,
+            consent: None,
+        };
+        record(kernel, &action.id, &settled, Some(&text))?;
     }
     Ok(())
 }
@@ -498,7 +601,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     table.add_migrations(MIGRATIONS);
     table.add_event(kernel::methods::event::<ActionEvent>(
         "overseer.action",
-        "An action the Overseer asked for was taken, denied or refused.",
+        "An action the Overseer asked for was taken, denied, refused or closed.",
         "Replace the action you hold with `action`.",
     ));
     let b = board.clone();
@@ -508,8 +611,13 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task \
              or plan.\n\nTaken at once when its person is the one asking, asked for it in \
              their own words this turn, or granted that kind; otherwise it waits on them \
-             through a gate: `queued`, not done. Requeue, reassign and split act for everyone, \
-             so the rules refuse them unless this core leads the project.",
+             through a gate: `queued`, not done, with `reason` saying why. A dispatch with \
+             `context` or `on`, and any kind their policy says to ask about, always waits: \
+             without `context`, their words this turn are enough, for at most 10 actions on \
+             one message. Asking again is no help: \
+             the same dispatch is the one already waiting, and a changed one replaces it. \
+             Requeue, reassign and split act for everyone, so the rules refuse them unless \
+             this core leads the project.",
             move |ctx, p: ActParams| ask_to_act(&b, ctx, &p),
         )
         .access(Access::Overseer),
@@ -524,6 +632,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 })
             },
         )
+        .reads()
         .access(Access::Overseer),
     );
 }

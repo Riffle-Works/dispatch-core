@@ -120,6 +120,12 @@ struct AnswerParams {
     choice: String,
     /// A note with the answer.
     body: Option<String>,
+    /// Why the core itself closes the gate, which no longer needs a person:
+    /// the answer is the core's, never theirs. Only in-process callers may
+    /// set it.
+    #[serde(default)]
+    #[schemars(skip)]
+    withdrawn: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -267,6 +273,12 @@ impl Mail {
         let gate = store::get_message(w.conn(), &p.gate)?
             .filter(|m| gate_type(m).is_some())
             .ok_or_else(|| RpcError::not_found(format!("no gate `{}`", p.gate)))?;
+        if let Some(why) = &p.withdrawn {
+            if caller.transport != kernel::methods::Transport::InProcess {
+                return Err(RpcError::invalid_params("unknown field `withdrawn`"));
+            }
+            return self.withdraw_one(w, &gate, Some("deny"), why);
+        }
         let draft = Draft {
             to: vec![gate.from.clone()],
             body: p.body.unwrap_or_else(|| p.choice.clone()),
@@ -326,6 +338,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 })
             },
         )
+        .reads()
         .positional(&["gate"])
         .access(Access::Session),
     );
