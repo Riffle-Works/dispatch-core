@@ -19,8 +19,16 @@ fn bypass() -> Value {
 /// Wait until no run holds `task`.
 fn freed(repo: &Repo, task: &str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !repo.task_view(task)["claim"].is_null() {
-        assert!(std::time::Instant::now() < deadline, "still claimed");
+    loop {
+        let claims = repo.call("events.subscribe", &json!({}))["claims"].clone();
+        let of_task = |c: &Value| c["task"] == task;
+        if !claims.as_array().unwrap().iter().any(of_task) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "still claimed: {claims}"
+        );
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }

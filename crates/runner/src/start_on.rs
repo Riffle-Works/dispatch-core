@@ -44,6 +44,30 @@ pub fn base_pushed(base: &str, upstream: Option<&Upstream>) -> Result<(), String
     Ok(())
 }
 
+/// For a base that tracks nothing: how it stands against `origin/<base>`, if
+/// that is known here.
+fn against_origin(repo: &Path, base: &str) -> Option<Upstream> {
+    let name = format!("origin/{base}");
+    crate::git::git(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "-q",
+            &format!("refs/remotes/{name}"),
+        ],
+    )
+    .ok()?;
+    let ahead = crate::git::git(repo, &["rev-list", "--count", &format!("{name}..{base}")]).ok()?;
+    Some(Upstream {
+        ahead: ahead.trim().parse().ok()?,
+        name,
+        behind: 0,
+        fetch_error: None,
+        from_upstream: false,
+    })
+}
+
 /// What is sent: the person's choices, never this machine's paths or program.
 fn forwarded(p: &StartParams, project: &str) -> Value {
     let mut params = json!({ "project": project, "task": p.task });
@@ -83,7 +107,8 @@ pub fn start(
     let project = crate::start::project(runner, kernel, &p.project)?;
     let repo = Path::new(&project.path);
     let base = crate::worktree::base_branch(repo)?;
-    let upstream = crate::upstream::check(repo, &base);
+    let upstream =
+        crate::upstream::check_tracked(repo, &base).or_else(|| against_origin(repo, &base));
     base_pushed(&base, upstream.as_ref()).map_err(|why| {
         RpcError::conflict(format!("not started on `{machine}`: {why}")).hint(format!(
             "Push it first (`git push -u origin {base}`), then start again."

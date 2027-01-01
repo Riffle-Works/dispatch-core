@@ -92,10 +92,21 @@ fn tracked(repo: &Path, branch: &str) -> Option<(String, String)> {
 /// none (a checkout made without `-u` is as stale as any). `None` when there
 /// is neither.
 pub fn check(repo: &Path, branch: &str) -> Option<Upstream> {
-    let (name, remote) = tracked(repo, branch).or_else(|| {
+    let on = tracked(repo, branch).or_else(|| {
         git(repo, &["remote", "get-url", "origin"]).ok()?;
         Some((format!("origin/{branch}"), "origin".to_owned()))
     })?;
+    against(repo, branch, on)
+}
+
+/// [`check`], only for a branch that tracks one.
+pub fn check_tracked(repo: &Path, branch: &str) -> Option<Upstream> {
+    against(repo, branch, tracked(repo, branch)?)
+}
+
+/// How `branch` stands against a remote branch, by name and remote, fetched
+/// first.
+fn against(repo: &Path, branch: &str, (name, remote): (String, String)) -> Option<Upstream> {
     let fetch_error = (remote != ".")
         .then(|| fetch(repo, &remote).err())
         .flatten();
