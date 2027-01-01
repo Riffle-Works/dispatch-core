@@ -81,6 +81,19 @@ fn self_review_and_no_tools_change_the_instructions() {
     assert!(!prompt.contains("Parent milestone"));
 }
 
+#[test]
+fn a_run_is_told_follow_ups_are_its_persons_and_its_own_left_work_is_not() {
+    let prompt = task_prompt(&input());
+    assert!(prompt.contains("`followup_add` is only for something your person must do"));
+    assert!(prompt.contains("under `## Left to do` in your final message"));
+    let prompt = task_prompt(&PromptInput {
+        dispatch_tools: false,
+        ..input()
+    });
+    assert!(!prompt.contains("followup_add"));
+    assert!(prompt.contains("under `## Left to do` in your final message"));
+}
+
 fn comment(n: usize, body: &str) -> PromptComment {
     PromptComment {
         author: "agent".into(),

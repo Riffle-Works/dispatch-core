@@ -1,8 +1,8 @@
 # Follow-ups
 
-Sessions keep ending turns with "next steps" and "follow-ups", and those
-lists get lost in the chat. A follow-up is a todo item tied to the session
-(or run) that produced it. It belongs to its person and stays current while
+What a session needs its person to do gets lost in the chat. A follow-up is
+something the person must do themselves, tied to the session (or run) that
+filed it. An agent's own remaining steps are not follow-ups. It belongs to its person and stays current while
 that session keeps working.
 
 ## Where it lives
@@ -72,11 +72,16 @@ calling anything:
    entries it has not seen (a rowid watermark) and captures from each, for
    the run's work session.
 
-`followups::extract` is pure: it finds a heading or bold lead-in named
-like *Follow-ups*, *Next steps*, *TODO*, *Action items* or *Open
-questions*, and takes the list items under it, up to the next heading or
-the end of the list. Checked items (`- [x]`) are not taken. Prose with no
-such heading files nothing. It does not guess.
+`followups::extract` is pure: it finds a heading addressed to the person,
+like *For you*, *Needs you* or *You need to*, and takes the list items
+under it, up to the next heading or the end of the list. Checked items
+(`- [x]`) are not taken, nor is an item that does not open with an action
+or that points at the message around it ("the test above"). Missing one
+beats filing noise: `followup.add` is the main way.
+
+Headings like *Left to do*, *Next steps* and *TODO* are the agent's own
+work and file nothing. What a run left is in its outcome instead
+(`run.outcome`'s `unfinished`, from the last turn that said).
 
 ## App
 

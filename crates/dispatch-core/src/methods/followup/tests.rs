@@ -181,7 +181,7 @@ fn a_session_reaches_only_the_followups_it_filed() {
 fn a_final_message_is_captured_once_per_session() {
     let core = Core::new();
     let (a, as_a) = core.session("k-a");
-    let text = "Shipped.\n\n## Follow-ups\n- Push the branch\n- Open the PR\n";
+    let text = "Shipped.\n\n## For you\n- Rotate the key\n- Renew the domain\n";
     let first = core
         .try_as(as_a, "followup.capture", json!({ "text": text }))
         .unwrap();
@@ -263,20 +263,35 @@ fn the_sweep_captures_runs_final_messages_after_its_first_pass() {
         1,
         "result",
         "work",
-        "## Next steps\n- before followups existed",
+        "## For you\n- Read what came before followups",
     );
     super::scan::sweep(&core.kernel).unwrap();
     assert_eq!(core.titles(json!({})), Vec::<String>::new());
 
-    entry(2, "result", "review", "## Next steps\n- a reviewer's note");
-    entry(3, "assistant", "work", "## Next steps\n- mid-turn chatter");
-    entry(4, "result", "work", "## Next steps\n- Rebase on main");
+    entry(
+        2,
+        "result",
+        "review",
+        "## For you\n- Read a reviewer's note",
+    );
+    entry(
+        3,
+        "assistant",
+        "work",
+        "## For you\n- Read mid-turn chatter",
+    );
+    entry(
+        4,
+        "result",
+        "work",
+        "## Left to do\n- Run lint\n\n## For you\n- Rotate the key",
+    );
     super::scan::sweep(&core.kernel).unwrap();
     super::scan::sweep(&core.kernel).unwrap();
     let list = core.call("followup.list", json!({ "run": "r-1" }));
     let f = &list["followups"];
     assert_eq!(f.as_array().unwrap().len(), 1, "{list}");
-    assert_eq!(f[0]["title"], "Rebase on main");
+    assert_eq!(f[0]["title"], "Rotate the key");
     assert_eq!(f[0]["session"], s.as_str());
 }
 

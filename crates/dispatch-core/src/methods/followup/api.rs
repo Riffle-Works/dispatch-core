@@ -18,7 +18,7 @@ use crate::methods::overseer;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AddParams {
-    /// One line, up to 200 characters.
+    /// One line, up to 200 characters: what to do, clear on its own.
     title: String,
     /// More, in Markdown.
     body: Option<String>,
@@ -81,8 +81,9 @@ struct PromoteParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CaptureParams {
-    /// A session's final message. Items under a heading like "Follow-ups"
-    /// or "Next steps" are filed; anything else is ignored.
+    /// A session's final message. Things to do under a heading addressed to
+    /// the person, like "For you" or "Needs you", are filed; anything else
+    /// is ignored.
     text: String,
     /// The session that wrote it. A session's own call is always its own;
     /// the person must name one.
@@ -516,8 +517,10 @@ pub(super) fn register(table: &mut MethodTable) {
     table.add(
         method(
             "followup.add",
-            "File a follow-up: a todo item for your person, tied to the session (and run) that \
-             produced it. A session files under its own name.",
+            "File a follow-up: something your person must do themselves, such as a decision, an \
+             approval or a key only they have. Write it so it makes sense on its own, with no \
+             \"the test above\". An agent's own remaining steps never go here. It is tied to the \
+             session (and run) that filed it.",
             |ctx, p: AddParams| add(ctx, p),
         )
         .access(Access::Session)
@@ -565,8 +568,8 @@ pub(super) fn register(table: &mut MethodTable) {
     table.add(
         method(
             "followup.capture",
-            "File the follow-ups in a session's final message: the list under a heading like \
-             \"Follow-ups\" or \"Next steps\". Each is filed once per session.",
+            "File what a session's final message asks of its person: the list under a heading \
+             like \"For you\" or \"You need to\". Each is filed once per session.",
             |ctx, p: CaptureParams| capture(ctx, &p),
         )
         .access(Access::Session),
