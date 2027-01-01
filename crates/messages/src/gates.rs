@@ -37,6 +37,9 @@ pub enum GateType {
     /// Setting up a cloud machine, or joining it to teams: `shown`, the
     /// machine, its host, the sign-ins that go and the teams it joins.
     CloudSetup,
+    /// The Overseer reading a file outside the projects: `tool`, `path` (the
+    /// file, symlinks resolved) and `folder`.
+    FileRead,
 }
 
 impl GateType {
@@ -48,6 +51,7 @@ impl GateType {
             GateType::AgentRegistration => &["agent", "client"],
             GateType::OverseerAction => &["conversation", "actionId", "summary"],
             GateType::CloudSetup => &["shown"],
+            GateType::FileRead => &["tool", "path", "folder"],
         }
     }
 
@@ -55,17 +59,28 @@ impl GateType {
         match self {
             GateType::ToolApproval => &["approve", "approve-session", "deny"],
             GateType::Scope => &["grant", "deny"],
+            GateType::FileRead => &["approve", "approve-folder", "deny"],
             _ => &["approve", "deny"],
         }
     }
 
     fn blocked_on(self) -> BlockedOn {
         match self {
-            GateType::ToolApproval | GateType::Scope | GateType::AgentRegistration => {
-                BlockedOn::Permission
-            }
+            GateType::ToolApproval
+            | GateType::Scope
+            | GateType::AgentRegistration
+            | GateType::FileRead => BlockedOn::Permission,
             GateType::Wake | GateType::OverseerAction | GateType::CloudSetup => BlockedOn::Question,
         }
+    }
+
+    /// Whether the gate holds a tool call open: it means nothing once the
+    /// session that asked is gone.
+    pub fn holds_a_call(self) -> bool {
+        matches!(
+            self,
+            GateType::ToolApproval | GateType::Scope | GateType::FileRead
+        )
     }
 
     fn name(self) -> String {
@@ -153,6 +168,14 @@ impl Mail {
                 "a cloud-setup gate is raised by `cloud.add` or `cloud.join`, not asked for",
             ));
         }
+        // Likewise a file the Overseer wants to read: its yes is for the
+        // path the core resolved.
+        if p.r#type == GateType::FileRead && !inside {
+            return Err(RpcError::new(
+                kernel::rpc::ErrorKind::Forbidden,
+                "a file-read gate is raised by the Overseer's own Read, not asked for",
+            ));
+        }
         // Likewise an Overseer's action and a manager's proposal: only the
         // core raises them, so nothing in Needs you poses as one.
         let poses = p
@@ -208,10 +231,7 @@ impl Mail {
     ) -> Result<(), RpcError> {
         let gates = store::open_questions_from(w.conn(), &session.address)?;
         for gate in gates {
-            if !matches!(
-                gate_type(&gate),
-                Some(GateType::ToolApproval | GateType::Scope)
-            ) {
+            if !gate_type(&gate).is_some_and(GateType::holds_a_call) {
                 continue;
             }
             let draft = Draft {

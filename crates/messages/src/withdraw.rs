@@ -21,10 +21,7 @@ pub const KEY: &str = "withdrawn";
 /// question or a gate on the asker's own tool call does; a gate about
 /// something that outlives the asker (a wake, say) stays for a person.
 pub fn withdraws(question: &Message) -> bool {
-    matches!(
-        gate_type(question),
-        None | Some(GateType::ToolApproval | GateType::Scope)
-    )
+    gate_type(question).is_none_or(GateType::holds_a_call)
 }
 
 /// Why `answer` withdrew its question, when it did.

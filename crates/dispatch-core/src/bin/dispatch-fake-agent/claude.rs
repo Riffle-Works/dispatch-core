@@ -3,8 +3,9 @@
 use super::{Mcp, Value, commit, emit, json, perform, plan, sh, tool_of};
 use std::io::BufRead;
 
-/// Run the `PreToolUse` hook: `Some(allow)` when it decided.
-fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
+/// Run the `PreToolUse` hook: `Some(allow)` when it decided. An allowed
+/// call goes on with the input the hook put in its place, if it did.
+fn hook(settings: &Value, tool: &str, input: &mut Value) -> Option<(bool, String)> {
     let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str()?;
     let mut payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
         "tool_input": input, "tool_use_id": "toolu_fake" });
@@ -29,7 +30,12 @@ fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
         .unwrap_or("")
         .to_owned();
     match decision["permissionDecision"].as_str()? {
-        "allow" => Some((true, reason)),
+        "allow" => {
+            if decision["updatedInput"].is_object() {
+                *input = decision["updatedInput"].clone();
+            }
+            Some((true, reason))
+        }
         "deny" => Some((false, reason)),
         _ => None,
     }
@@ -108,7 +114,7 @@ fn call_tool(
     let name = format!("mcp__dispatch__{tool}");
     emit(&json!({ "type": "assistant", "message": { "content": [
         { "type": "tool_use", "id": "toolu_fake", "name": name, "input": arguments }] } }));
-    let mut verdict = hook(settings, &name, arguments);
+    let mut verdict = hook(settings, &name, &mut arguments.clone());
     if verdict.is_none() && step["ask"] == true {
         verdict = Some(approve(mcp, config, &name, arguments));
     }
@@ -290,16 +296,22 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
             say(text);
         }
         if step.get("write").is_some() || step.get("tool").is_some() {
-            let (tool, input) = tool_of(step);
+            let (tool, mut input) = tool_of(step);
             emit(&json!({ "type": "assistant", "message": { "content": [
                 { "type": "tool_use", "id": "toolu_fake", "name": tool, "input": input }] } }));
-            let mut verdict = hook(&settings, &tool, &input);
+            let mut verdict = hook(&settings, &tool, &mut input);
             if verdict.is_none() && step["ask"] == true {
                 verdict = Some(approve(&mut mcp, &mcp_config, &tool, &input));
             }
             let (allowed, why) = verdict.unwrap_or((true, String::new()));
             if allowed {
                 perform(step);
+                if tool == "Read"
+                    && let Some(path) = input["file_path"].as_str()
+                {
+                    let text = std::fs::read_to_string(path).unwrap_or_default();
+                    say(&format!("read {path}: {text}"));
+                }
             } else {
                 emit(&json!({ "type": "user", "message": { "content": [
                     { "type": "tool_result", "tool_use_id": "toolu_fake", "is_error": true, "content": why }] } }));

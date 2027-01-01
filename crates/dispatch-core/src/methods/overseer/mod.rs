@@ -25,6 +25,7 @@ mod chain;
 mod clean_api;
 mod consent;
 mod cost;
+mod credentials;
 mod decide;
 mod delegate;
 mod doer;
@@ -55,6 +56,8 @@ mod policy_act;
 mod policy_api;
 mod policy_bind;
 mod projects;
+mod reading;
+mod reading_gate;
 mod reads;
 pub mod recover;
 mod replies;
@@ -231,7 +234,10 @@ struct KindParams {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Grants {
-    /// Each granted kind and until when, in milliseconds since the epoch.
+    /// Each granted kind and until when, in milliseconds since the epoch. A
+    /// file outside the projects the person let the Overseer read is
+    /// `read:<path>`; a folder, `read-folder:<path>`. `overseer.revoke`
+    /// takes either.
     grants: BTreeMap<String, i64>,
 }
 

@@ -54,7 +54,7 @@ pub fn text(what: &str, value: &str, max: usize) -> Result<(), String> {
 
 /// Characters that change how text reads without being seen: controls,
 /// line and paragraph separators, zero-width and bidi marks, and the like.
-fn hidden(c: char) -> bool {
+pub fn hidden(c: char) -> bool {
     c.is_control()
         || matches!(c as u32,
             0x00AD | 0x061C | 0x180E | 0x200B..=0x200F | 0x2028..=0x202E

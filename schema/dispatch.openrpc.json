@@ -16350,6 +16350,11 @@
                 "type": "string",
                 "const": "cloud-setup",
                 "description": "Setting up a cloud machine, or joining it to teams: `shown`, the\nmachine, its host, the sign-ins that go and the teams it joins."
+              },
+              {
+                "type": "string",
+                "const": "file-read",
+                "description": "The Overseer reading a file outside the projects: `tool`, `path` (the\nfile, symlinks resolved) and `folder`."
               }
             ],
             "description": "What kind of decision this is."
@@ -36446,6 +36451,9 @@
                 "string",
                 "null"
               ]
+            },
+            "input": {
+              "description": "With `allow`: the input to go on with in place of the one sent, such\nas a read's path with its symlinks resolved."
             }
           },
           "required": [
@@ -37763,7 +37771,7 @@
                 "type": "integer",
                 "format": "int64"
               },
-              "description": "Each granted kind and until when, in milliseconds since the epoch."
+              "description": "Each granted kind and until when, in milliseconds since the epoch. A\nfile outside the projects the person let the Overseer read is\n`read:<path>`; a folder, `read-folder:<path>`. `overseer.revoke`\ntakes either."
             }
           },
           "required": [
@@ -37791,7 +37799,7 @@
                 "type": "integer",
                 "format": "int64"
               },
-              "description": "Each granted kind and until when, in milliseconds since the epoch."
+              "description": "Each granted kind and until when, in milliseconds since the epoch. A\nfile outside the projects the person let the Overseer read is\n`read:<path>`; a folder, `read-folder:<path>`. `overseer.revoke`\ntakes either."
             }
           },
           "required": [
@@ -40114,7 +40122,7 @@
                 "type": "integer",
                 "format": "int64"
               },
-              "description": "Each granted kind and until when, in milliseconds since the epoch."
+              "description": "Each granted kind and until when, in milliseconds since the epoch. A\nfile outside the projects the person let the Overseer read is\n`read:<path>`; a folder, `read-folder:<path>`. `overseer.revoke`\ntakes either."
             }
           },
           "required": [

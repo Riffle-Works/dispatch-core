@@ -463,6 +463,17 @@ splits, edits a task (with the revs it read, so a stale edit is refused, not
 applied), messages a run's agent, and sends mail or channel messages as its
 person, always labelled as sent by the person's Overseer.
 
+**Files outside the projects.** The Overseer reads files in the projects'
+folders and files attached to the chat without asking. Its `Read` of any other
+file raises a `file-read` gate that shows the resolved path, symlinks and `..`
+followed; only the person answers it. `approve` allows that file, and
+`approve-folder` also the files directly in its folder (hidden ones still ask).
+Either is a grant of that conversation, for a day at most, which
+`overseer.grants` lists and `overseer.revoke` ends. What is opened is the
+resolved file, decided again after the answer. Credential files (`~/.ssh`,
+keychains, `.env` and the like) and the core's own data are refused without
+asking. It opens reading only: no writing, command or search.
+
 **Flagging the person down.** Whatever waits on a person (a gate or question
 blocking a run, a run ready to merge, a run that failed, a teammate's device
 to decide on) reaches their Overseer conversation once, in fixed words that

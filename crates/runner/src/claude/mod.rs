@@ -330,10 +330,15 @@ fn result(msg: &Value) -> Vec<Out> {
     out
 }
 
-/// What the permission prompt tool answers, for a decision.
-pub fn prompt_answer(allow: bool, reason: &str) -> Value {
+/// What the permission prompt tool answers, for a decision; `input` takes
+/// the place of an allowed call's own.
+pub fn prompt_answer(allow: bool, reason: &str, input: Option<&Value>) -> Value {
     if allow {
-        json!({ "behavior": "allow" })
+        let mut out = json!({ "behavior": "allow" });
+        if let Some(input) = input {
+            out["updatedInput"] = input.clone();
+        }
+        out
     } else {
         json!({ "behavior": "deny", "message": reason })
     }
@@ -341,12 +346,20 @@ pub fn prompt_answer(allow: bool, reason: &str) -> Value {
 
 /// What the `PreToolUse` hook prints: a decision, or nothing to let Claude
 /// Code's own permission flow go on; and `context`, what the agent should
-/// hear now (its person's words, mid-turn), either way.
-pub fn hook_answer(decision: Option<(bool, &str)>, context: Option<&str>) -> Option<Value> {
+/// hear now (its person's words, mid-turn), either way. `input` takes the
+/// place of an allowed call's own.
+pub fn hook_answer(
+    decision: Option<(bool, &str)>,
+    input: Option<&Value>,
+    context: Option<&str>,
+) -> Option<Value> {
     let mut out = json!({ "hookEventName": "PreToolUse" });
     if let Some((allow, reason)) = decision {
         out["permissionDecision"] = json!(if allow { "allow" } else { "deny" });
         out["permissionDecisionReason"] = json!(reason);
+        if let Some(input) = input.filter(|_| allow) {
+            out["updatedInput"] = input.clone();
+        }
     }
     if let Some(context) = context {
         out["additionalContext"] = json!(context);

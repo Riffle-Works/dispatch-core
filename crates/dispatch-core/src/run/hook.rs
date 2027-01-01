@@ -23,16 +23,16 @@ pub fn run(paths: Paths) -> Result<(), RpcError> {
     // Claude Code names the session's scratchpad to its hooks.
     let pad = input["scratchpad_dir"].as_str();
     let verdict = decide(&mut link, tool, &input["tool_input"], "hook", pad, |_| {})?;
-    let decision = match &verdict {
-        Verdict::Allow => Some((true, "a person approved this")),
-        Verdict::Deny(why) => Some((false, why.as_str())),
-        Verdict::Pass => None,
+    let (decision, instead) = match &verdict {
+        Verdict::Allow(input) => (Some((true, "a person approved this")), input.as_ref()),
+        Verdict::Deny(why) => (Some((false, why.as_str())), None),
+        Verdict::Pass => (None, None),
     };
     // What the person said mid-turn reaches the agent with this call; a
     // core that cannot say leaves the call as decided.
     let heard = link.call("run.heard", &serde_json::json!({})).ok();
     let context = heard.as_ref().and_then(|h| h["context"].as_str());
-    if let Some(out) = runner::claude::hook_answer(decision, context) {
+    if let Some(out) = runner::claude::hook_answer(decision, instead, context) {
         println!("{out}");
     }
     Ok(())
