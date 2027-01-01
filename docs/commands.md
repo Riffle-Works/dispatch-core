@@ -4801,7 +4801,7 @@ Calls `reaction.toggle`. Add --json for the raw result.
 ## `dispatch-core run decide`
 
 ```text
-Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>]
+Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>] [--cwd <string>] [--call <string>]
 
 Decide a tool call the run's agent wants to make.
 
@@ -4813,6 +4813,8 @@ Inputs:
   --stage          required. `hook` (before every call: only the floor and the worktree) or `approval` (the agent asked).
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
   --scratchpad     optional. The session's scratchpad folder, as Claude Code told its hook (`scratchpad_dir`): a write inside it needs no one's yes.
+  --cwd            optional. The folder the agent's shell is in, as Claude Code told its hook: what a command's relative paths are read from.
+  --call           optional. The agent's own id for the call (`tool_use_id`). The folder a hook names with it is remembered for the same call's approval.
 
 Calls `run.decide`. Add --json for the raw result.
 ```

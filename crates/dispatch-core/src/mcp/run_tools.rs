@@ -11,7 +11,7 @@ use super::brief;
 use super::tools::{Tool, briefed, method_tool, object};
 use crate::client::Client;
 use crate::paths::Paths;
-use crate::run::link::{Link, Verdict, decide};
+use crate::run::link::{Link, Told, Verdict, decide};
 
 /// Fill `project` (and, with `id`, the task) from the caller's run, or the
 /// project from the working directory outside one.
@@ -82,7 +82,11 @@ fn approve() -> Tool {
         call: Box::new(|_, input| {
             let tool = input["tool_name"].as_str().unwrap_or_default();
             let mut link = Link::new(Paths::from_env()?);
-            let verdict = decide(&mut link, tool, &input["input"], "approval", None, |_| {})?;
+            let told = Told {
+                call: input["tool_use_id"].as_str(),
+                ..Told::default()
+            };
+            let verdict = decide(&mut link, tool, &input["input"], "approval", told, |_| {})?;
             let answer = match verdict {
                 Verdict::Allow => runner::claude::prompt_answer(true, ""),
                 Verdict::Deny(why) => runner::claude::prompt_answer(false, &why),

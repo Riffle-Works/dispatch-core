@@ -37,6 +37,7 @@ mod landing;
 pub mod left;
 pub mod limit;
 pub mod linked;
+mod local;
 pub mod mailed;
 pub mod merge;
 pub mod milestone;

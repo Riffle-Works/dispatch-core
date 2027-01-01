@@ -48129,6 +48129,28 @@
             ],
             "description": "The session's scratchpad folder, as Claude Code told its hook\n(`scratchpad_dir`): a write inside it needs no one's yes."
           }
+        },
+        {
+          "name": "cwd",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder the agent's shell is in, as Claude Code told its hook:\nwhat a command's relative paths are read from."
+          }
+        },
+        {
+          "name": "call",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's own id for the call (`tool_use_id`). The folder a hook\nnames with it is remembered for the same call's approval."
+          }
         }
       ],
       "result": {

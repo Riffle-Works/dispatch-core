@@ -25,6 +25,7 @@ mod security;
 mod slots;
 mod starting;
 mod talk;
+mod tidying;
 mod timeouts;
 mod worktrees;
 
