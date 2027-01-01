@@ -223,25 +223,6 @@ impl Doer<'_> {
     }
 }
 
-/// Clean the worktrees the action names.
-fn clean_worktrees(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
-    let done = kernel.call(
-        Caller::new(Transport::InProcess),
-        "worktrees.clean",
-        json!({ "only": p.paths }),
-    )?;
-    let gone = done["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|i| i["action"] != "keep" && i["error"].is_null())
-        .count();
-    let freed = done["freedBytes"].as_u64().unwrap_or(0) / (1024 * 1024);
-    Ok(Outcome::said(format!(
-        "cleaned {gone} worktrees, freeing {freed} MiB"
-    )))
-}
-
 /// Start the watch its person approved.
 fn start_watch(kernel: &Kernel, p: &ActParams, action: &str) -> Result<Outcome, RpcError> {
     let spec = p
@@ -284,7 +265,7 @@ pub fn carry_out(
         "message-run" | "send-as-person" => {
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
-        "clean-worktrees" => return clean_worktrees(kernel, p),
+        "clean-worktrees" => return super::clean_api::carry_out(kernel, p),
         super::add_api::KIND => return super::add_api::carry_out(kernel, p),
         k if super::policy_act::covers(k) => return super::policy_act::carry_out(kernel, p),
         super::move_act::KIND => return super::move_act::carry_out(kernel, p),

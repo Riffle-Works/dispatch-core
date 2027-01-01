@@ -83277,6 +83277,13 @@
                 ]
               }
             },
+            "notFound": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Paths of `only` that are no worktree of a project on this machine."
+            },
             "freedBytes": {
               "type": "integer",
               "format": "uint64",
@@ -83287,6 +83294,7 @@
           "required": [
             "dryRun",
             "items",
+            "notFound",
             "freedBytes"
           ],
           "description": "What `worktrees.clean` did, or in a dry run would do.",
