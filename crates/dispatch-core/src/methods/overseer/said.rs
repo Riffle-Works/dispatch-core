@@ -40,7 +40,9 @@ fn line_saying(lines: &[Line], parts: &[&str]) -> Option<u64> {
         .find(|l| {
             // Its agent reads a link as its words.
             let (raw, plain) = (words(&l.text), words(&home::linked::plain(&l.text)));
-            parts.iter().all(|p| holds(&raw, p) || holds(&plain, p))
+            parts
+                .iter()
+                .all(|p| p.is_empty() || holds(&raw, p) || holds(&plain, p))
         })
         .map(|l| l.n)
 }

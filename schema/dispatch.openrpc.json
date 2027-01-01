@@ -12272,6 +12272,13 @@
                   "outlive": {
                     "description": "Keep running when its parent ends.",
                     "type": "boolean"
+                  },
+                  "conversation": {
+                    "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -18381,7 +18388,7 @@
     {
       "name": "integrate.connect",
       "summary": "Connect a project to Linear or GitHub Issues.",
-      "description": "Connect a project to Linear or GitHub Issues.\n\nLinear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
+      "description": "Connect a project to Linear or GitHub Issues.\n\nLinear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.\n\nGitHub needs neither --repo nor --token when the project's `origin` is on GitHub and you are signed in to `gh`.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -18412,7 +18419,7 @@
               "string",
               "null"
             ],
-            "description": "A Linear personal API key, or a GitHub token. Kept in this\nmachine's database; never shown again and never sent to a teammate.\nLinear without one: the operator's own sign-in (`linear signIn`),\nread at each use and never copied here."
+            "description": "A Linear personal API key, or a GitHub token. Kept in this\nmachine's database; never shown again and never sent to a teammate.\nLinear without one: the operator's own sign-in (`linear signIn`),\nread at each use and never copied here. GitHub without one: the\noperator's `gh` sign-in (`gh auth token`), kept here the same way."
           }
         },
         {
@@ -18434,7 +18441,7 @@
               "string",
               "null"
             ],
-            "description": "GitHub: `owner/name`."
+            "description": "GitHub: `owner/name`. Left out, the one the project's `origin` names."
           }
         },
         {
@@ -34578,6 +34585,224 @@
       }
     },
     {
+      "name": "overseer.commandOutput",
+      "summary": "What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.",
+      "description": "What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The command's `terminal`, as `overseer.commands` lists it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "object",
+              "properties": {
+                "terminal": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "command": {
+                  "type": "string",
+                  "description": "The command line. A password inside a URL is hidden."
+                },
+                "cwd": {
+                  "type": "string"
+                },
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "It runs, or waits for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "It ended on its own: see `exitCode`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "closed",
+                      "description": "Its terminal was closed before it finished."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its terminal vanished before it finished."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It never started."
+                    }
+                  ],
+                  "description": "Where a command is."
+                },
+                "exitCode": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Set once it ended on its own."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "endedAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "terminal",
+                "command",
+                "cwd",
+                "state",
+                "startedAtMs"
+              ],
+              "description": "A command a person ran from an Overseer conversation."
+            },
+            "output": {
+              "type": "string",
+              "description": "The end of what it has printed, at most 16 KB, as plain text fenced\nas data."
+            }
+          },
+          "required": [
+            "command",
+            "output"
+          ],
+          "title": "Output"
+        }
+      }
+    },
+    {
+      "name": "overseer.commands",
+      "summary": "The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.",
+      "description": "The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation. The Overseer leaves it out: it sees only its own."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "commands": {
+              "type": "array",
+              "items": {
+                "description": "A command a person ran from an Overseer conversation.",
+                "type": "object",
+                "properties": {
+                  "terminal": {
+                    "description": "The terminal it runs in.",
+                    "type": "string"
+                  },
+                  "command": {
+                    "description": "The command line. A password inside a URL is hidden.",
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Where a command is.",
+                    "oneOf": [
+                      {
+                        "description": "It runs, or waits for input.",
+                        "type": "string",
+                        "const": "running"
+                      },
+                      {
+                        "description": "It ended on its own: see `exitCode`.",
+                        "type": "string",
+                        "const": "exited"
+                      },
+                      {
+                        "description": "Its terminal was closed before it finished.",
+                        "type": "string",
+                        "const": "closed"
+                      },
+                      {
+                        "description": "Its terminal vanished before it finished.",
+                        "type": "string",
+                        "const": "lost"
+                      },
+                      {
+                        "description": "It never started.",
+                        "type": "string",
+                        "const": "failed"
+                      }
+                    ]
+                  },
+                  "exitCode": {
+                    "description": "Set once it ended on its own.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "endedAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "terminal",
+                  "command",
+                  "cwd",
+                  "state",
+                  "startedAtMs"
+                ]
+              },
+              "description": "Oldest first."
+            }
+          },
+          "required": [
+            "commands"
+          ],
+          "title": "Commands"
+        }
+      }
+    },
+    {
       "name": "overseer.continue",
       "summary": "Take up an ended conversation again: the next thing said resumes its agent's session where it left off.",
       "description": "Take up an ended conversation again: the next thing said resumes its agent's session where it left off.",
@@ -35264,7 +35489,7 @@
                     "minimum": 0
                   },
                   "role": {
-                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\nor `brief` (the morning brief: `refs.brief` holds it as data).",
+                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\n`command` (how a command its person ran from here ended, as data),\nor `brief` (the morning brief: `refs.brief` holds it as data).",
                     "type": "string"
                   },
                   "text": {
@@ -35286,11 +35511,11 @@
                     ],
                     "properties": {
                       "kind": {
-                        "description": "A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's\nreport of a session.",
+                        "description": "A flag's kind (`gate`, `failed`, `pr`, ...), `session` for care's\nreport of a session, or `command` for a command that ended.",
                         "type": "string"
                       },
                       "item": {
-                        "description": "What `overseer.answer` takes for it, for a flag.",
+                        "description": "What `overseer.answer` takes for it, for a flag; a command's terminal.",
                         "type": [
                           "string",
                           "null"
@@ -35321,7 +35546,7 @@
                         ]
                       },
                       "state": {
-                        "description": "For care's report: `stalled`, `blocked` or `finished`.",
+                        "description": "For care's report: `stalled`, `blocked` or `finished`. For a command:\n`exited`, `closed`, `lost` or `failed`.",
                         "type": [
                           "string",
                           "null"
@@ -40463,6 +40688,264 @@
             "grants"
           ],
           "title": "Grants"
+        }
+      }
+    },
+    {
+      "name": "overseer.runCommand",
+      "summary": "Run a command from an Overseer conversation in a terminal its person can type into.",
+      "description": "Run a command from an Overseer conversation in a terminal its person can type into.\n\nOnly the person calls this. It answers with the terminal once the command runs: attach to it, and close it with `terminal.kill`. When the command ends, its conversation gets one `command` line with the command, its folder, its exit code and the end of its output, which starts a turn. A command closed or lost first is told as not finished; one still held after the core restarts is told when it ends.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The conversation it came from, which is told how it ends."
+          }
+        },
+        {
+          "name": "command",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The shell command line, run exactly as given with `/bin/sh -c`."
+          }
+        },
+        {
+          "name": "cwd",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The folder to run it in, absolute."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `t3`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A name given when it was started."
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What runs in it: the program and its arguments."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The folder it started in."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's process id while it runs."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "The program exited on its own."
+                    },
+                    {
+                      "type": "string",
+                      "const": "killed",
+                      "description": "It was ended through `terminal.kill`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "The program could not be started."
+                    }
+                  ],
+                  "description": "Why a terminal ended."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set once it ended."
+            },
+            "exitCode": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's exit code, when it exited."
+            },
+            "keep": {
+              "type": "boolean",
+              "description": "Restart a shell in its folder if its program is lost."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
+            }
+          },
+          "required": [
+            "id",
+            "argv",
+            "cwd",
+            "state",
+            "keep",
+            "startedAtMs",
+            "outlive"
+          ],
+          "description": "A terminal the core started.",
+          "title": "Terminal"
         }
       }
     },
@@ -79676,6 +80159,13 @@
             "outlive": {
               "type": "boolean",
               "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
             }
           },
           "required": [
@@ -79975,6 +80465,13 @@
             "outlive": {
               "type": "boolean",
               "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
             }
           },
           "required": [
@@ -80210,6 +80707,13 @@
             "outlive": {
               "type": "boolean",
               "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
             }
           },
           "required": [
@@ -80442,6 +80946,13 @@
                   "outlive": {
                     "description": "Keep running when its parent ends.",
                     "type": "boolean"
+                  },
+                  "conversation": {
+                    "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -80796,6 +81307,13 @@
             "outlive": {
               "type": "boolean",
               "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
             }
           },
           "required": [
@@ -81163,6 +81681,13 @@
             "outlive": {
               "type": "boolean",
               "description": "Keep running when its parent ends."
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
             }
           },
           "required": [
@@ -88084,7 +88609,7 @@
               },
               "role": {
                 "type": "string",
-                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\nor `brief` (the morning brief: `refs.brief` holds it as data)."
+                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something),\n`report` (what care saw of a session, which the agent gets as data),\n`command` (how a command its person ran from here ended, as data),\nor `brief` (the morning brief: `refs.brief` holds it as data)."
               },
               "text": {
                 "type": "string"
@@ -88105,14 +88630,14 @@
                 "properties": {
                   "kind": {
                     "type": "string",
-                    "description": "A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's\nreport of a session."
+                    "description": "A flag's kind (`gate`, `failed`, `pr`, ...), `session` for care's\nreport of a session, or `command` for a command that ended."
                   },
                   "item": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "description": "What `overseer.answer` takes for it, for a flag."
+                    "description": "What `overseer.answer` takes for it, for a flag; a command's terminal."
                   },
                   "project": {
                     "type": [
@@ -88143,7 +88668,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "For care's report: `stalled`, `blocked` or `finished`."
+                    "description": "For care's report: `stalled`, `blocked` or `finished`. For a command:\n`exited`, `closed`, `lost` or `failed`."
                   },
                   "gateType": {
                     "type": [
@@ -93098,6 +93623,13 @@
               "outlive": {
                 "type": "boolean",
                 "description": "Keep running when its parent ends."
+              },
+              "conversation": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
               }
             },
             "required": [
@@ -93327,6 +93859,13 @@
               "outlive": {
                 "type": "boolean",
                 "description": "Keep running when its parent ends."
+              },
+              "conversation": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
               }
             },
             "required": [
@@ -93575,6 +94114,13 @@
               "outlive": {
                 "type": "boolean",
                 "description": "Keep running when its parent ends."
+              },
+              "conversation": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Overseer conversation its command was run from, when it was\n(`overseer.runCommand`)."
               }
             },
             "required": [

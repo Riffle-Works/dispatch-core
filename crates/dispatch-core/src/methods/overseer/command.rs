@@ -43,6 +43,7 @@ impl CommandState {
 /// A command a person ran from an Overseer conversation.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_field_names)]
 pub struct Command {
     /// The terminal it runs in.
     pub terminal: String,

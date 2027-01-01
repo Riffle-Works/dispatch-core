@@ -77,8 +77,9 @@ fn id(core: &Core) -> String {
 }
 
 fn kept(core: &Core) -> Option<Linked> {
+    let project = id(core);
     core.kernel
-        .read(|c| store::one(c, &id(core), Provider::Github))
+        .read(|c| store::one(c, &project, Provider::Github))
         .unwrap()
 }
 

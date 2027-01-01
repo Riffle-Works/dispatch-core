@@ -203,6 +203,8 @@ Commands:
   dispatch-core overseer chain              Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call.
   dispatch-core overseer cleanWorktrees     Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.
   dispatch-core overseer collisions         Open tasks that declare paths a claim already writes.
+  dispatch-core overseer commandOutput      What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.
+  dispatch-core overseer commands           The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.
   dispatch-core overseer continue           Take up an ended conversation again: the next thing said resumes its agent's session where it left off.
   dispatch-core overseer conversation       A conversation with the Overseer, line by line.
   dispatch-core overseer conversations      Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.
@@ -233,6 +235,7 @@ Commands:
   dispatch-core overseer requests           The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
   dispatch-core overseer retry              Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.
   dispatch-core overseer revoke             Withdraw a grant: that action asks again.
+  dispatch-core overseer runCommand         Run a command from an Overseer conversation in a terminal its person can type into.
   dispatch-core overseer say                Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson       Send mail or a channel message as its person.
   dispatch-core overseer sendBack           Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.
@@ -2073,14 +2076,16 @@ Connect a project to Linear or GitHub Issues.
 
 Linear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.
 
+GitHub needs neither --repo nor --token when the project's `origin` is on GitHub and you are signed in to `gh`.
+
 Nothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.
 
 Inputs:
   --project        optional. 
   --provider       required. Which service.
-  --token          optional. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate. Linear without one: the operator's own sign-in (`linear signIn`), read at each use and never copied here.
+  --token          optional. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate. Linear without one: the operator's own sign-in (`linear signIn`), read at each use and never copied here. GitHub without one: the operator's `gh` sign-in (`gh auth token`), kept here the same way.
   --team           optional. Linear: the team's key (`ENG`), name or id. Left out, the only team; with several, the refusal lists them.
-  --repo           optional. GitHub: `owner/name`.
+  --repo           optional. GitHub: `owner/name`. Left out, the one the project's `origin` names.
   --statuses       optional. Dispatch status → Linear state name. A status sharing a state's name needs no entry; one with neither is reported, never guessed.
   --states         optional. The team's state names, when known.
   --people         optional. Dispatch assignee (`human:<name>`) → Linear user id or GitHub login.
@@ -3593,6 +3598,32 @@ Open tasks that declare paths a claim already writes.
 Calls `overseer.collisions`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer commandOutput`
+
+```text
+Usage: dispatch-core overseer commandOutput <terminal>
+
+What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.
+
+Inputs:
+  <terminal>       required. The command's `terminal`, as `overseer.commands` lists it.
+
+Calls `overseer.commandOutput`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer commands`
+
+```text
+Usage: dispatch-core overseer commands [--conversation <string>]
+
+The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.
+
+Inputs:
+  --conversation   optional. The conversation. The Overseer leaves it out: it sees only its own.
+
+Calls `overseer.commands`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer continue`
 
 ```text
@@ -4055,6 +4086,23 @@ Inputs:
   --kind           required. 
 
 Calls `overseer.revoke`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer runCommand`
+
+```text
+Usage: dispatch-core overseer runCommand <command> --conversation <string> --cwd <string>
+
+Run a command from an Overseer conversation in a terminal its person can type into.
+
+Only the person calls this. It answers with the terminal once the command runs: attach to it, and close it with `terminal.kill`. When the command ends, its conversation gets one `command` line with the command, its folder, its exit code and the end of its output, which starts a turn. A command closed or lost first is told as not finished; one still held after the core restarts is told when it ends.
+
+Inputs:
+  --conversation   required. The conversation it came from, which is told how it ends.
+  <command>        required. The shell command line, run exactly as given with `/bin/sh -c`.
+  --cwd            required. The folder to run it in, absolute.
+
+Calls `overseer.runCommand`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer say`
