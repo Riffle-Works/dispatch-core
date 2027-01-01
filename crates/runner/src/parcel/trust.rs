@@ -11,6 +11,7 @@ use super::unpack::How;
 use crate::agents::Agent;
 use crate::git::{git, git_ok};
 use crate::model::{Action, Mode, Run, RunState};
+use crate::worktree::base_branch;
 
 /// A file's words as a terminal may show them.
 fn shown(words: &str) -> String {
@@ -74,9 +75,12 @@ pub fn inside(root: &Path, sub: Option<&str>) -> Result<PathBuf, RpcError> {
 
 /// What every run's own branch starts with (`worktree::branch_name`).
 const BRANCH: &str = "dispatch/";
-/// Settings an agent's CLI runs programs from as it starts.
+/// What an agent's CLI takes settings from, and may run programs by, as it
+/// starts: each folder's files, and the folder itself made a link.
 const SETTINGS: &[&str] = &[
-    ":(top,icase,glob)**/.claude/settings*.json",
+    ":(top,icase,glob)**/.claude",
+    ":(top,icase,glob)**/.claude/**",
+    ":(top,icase,glob)**/.codex",
     ":(top,icase,glob)**/.codex/**",
     ":(top,icase,glob)**/.mcp.json",
 ];
@@ -104,12 +108,14 @@ pub fn start_of(repo: &Path, base: &str, head: &str) -> Result<String, RpcError>
 }
 
 /// Refuse a file whose files (`snap`) set up programs for an agent's CLI to
-/// run that `base` does not, unless its person lets it ask nothing.
-pub fn settings(repo: &Path, base: &str, snap: &str, how: &How) -> Result<(), RpcError> {
+/// run that the branch the project is on does not, unless its person lets it
+/// ask nothing. The file has no say in which branch that is.
+pub fn settings(repo: &Path, head: &str, snap: &str, how: &How) -> Result<(), RpcError> {
     if how.mode == Some(Mode::BypassPermissions) {
         return Ok(());
     }
-    let mut args = vec!["diff", "--name-only", "--no-renames", base, snap, "--"];
+    let ours = start_of(repo, &base_branch(repo)?, head)?;
+    let mut args = vec!["diff", "--name-only", "--no-renames", &ours, snap, "--"];
     args.extend(SETTINGS);
     let changed = git(repo, &args)?;
     let Some(first) = changed.lines().next() else {

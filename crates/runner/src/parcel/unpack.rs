@@ -220,7 +220,7 @@ fn check_out(
             was.base_sha.clone()
         } else {
             let start = trust::start_of(repo, &base, &head)?;
-            trust::settings(repo, &start, &snap, how)?;
+            trust::settings(repo, &head, &snap, how)?;
             start
         };
         free_branch(repo, &was.branch, &head)?;
