@@ -60,7 +60,8 @@ impl Link {
 /// What came of asking about a tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Allow,
+    /// Allowed; with an input, the call goes on with that one instead.
+    Allow(Option<Value>),
     Deny(String),
     /// No opinion: the agent's own flow decides.
     Pass,
@@ -126,7 +127,7 @@ pub fn decide(
         answer = link.call(method, &again)?;
     }
     Ok(match answer["decision"].as_str() {
-        Some("allow") => Verdict::Allow,
+        Some("allow") => Verdict::Allow(answer.get("input").filter(|i| i.is_object()).cloned()),
         Some("pass") => Verdict::Pass,
         _ => Verdict::Deny(
             answer["reason"]

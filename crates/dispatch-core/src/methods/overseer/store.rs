@@ -312,6 +312,15 @@ pub fn list(conn: &Connection) -> Result<Vec<Conversation>, RpcError> {
     raws.iter().map(|r| conversation(r)).collect()
 }
 
+/// Whether a conversation has a line under `key`.
+pub fn has_line(conn: &Connection, conversation: &str, key: &str) -> Result<bool, RpcError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM overseer_lines WHERE conversation = ?1 AND key = ?2)",
+        (conversation, key),
+        |r| r.get(0),
+    )?)
+}
+
 /// Add a line at the end, with what a report is about. `None` when a line
 /// with the same `key` is there already (a host re-sending after a core
 /// restart).

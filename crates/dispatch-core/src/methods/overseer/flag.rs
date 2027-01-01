@@ -44,7 +44,7 @@ pub struct Asked {
 }
 
 /// What a waiting message asks: a question's body, or a gate's tool and a
-/// summary of its input (its body when it names none).
+/// summary of its input, or the file it names (its body when it names none).
 pub fn asked(body: &str, data: Option<&Value>) -> Asked {
     let tool = data
         .and_then(|d| d["tool"].as_str())
@@ -60,8 +60,10 @@ pub fn asked(body: &str, data: Option<&Value>) -> Asked {
             .collect::<Vec<_>>()
             .join(", ")
     });
+    let path = data.and_then(|d| d["path"].as_str()).map(str::to_owned);
     let text = input
         .or(paths.filter(|p| !p.is_empty()))
+        .or(path)
         .unwrap_or_else(|| body.to_owned());
     Asked {
         source: ASKED_SOURCE.into(),

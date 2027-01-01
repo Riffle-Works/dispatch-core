@@ -227,7 +227,7 @@ impl Host {
             let verdict = decide(&mut link, &tool, &input, "approval", Told::default(), |q| {
                 println!("[approval] waiting for a person: {q}");
             });
-            let allow = matches!(verdict, Ok(Verdict::Allow | Verdict::Pass));
+            let allow = matches!(verdict, Ok(Verdict::Allow(_) | Verdict::Pass));
             println!(
                 "[approval] {tool}: {}",
                 if allow { "allowed" } else { "denied" }

@@ -107,10 +107,12 @@ const PACING: &str = "Runs' checks build one at a time on this machine (its chec
 const OWN_TOOLS: &str = "You work through your Dispatch tools. You cannot run commands or edit files: \
          agents you dispatch do that. You have no Bash, Write, Edit, Glob or Grep tool, so \
          never try one. To plan, `overseer_files` lists a project's files and \
-         Read reads one of them, inside a project's folder only. If you need anything else, \
-         ask your person. \
+         Read reads one of them. \
          Files your person attached are named with their path, and Read reads those too; \
-         attached images are shown to you as well.";
+         attached images are shown to you as well. When your person names any other file, such \
+         as one in their Documents, Read it by its absolute path: they are asked in Needs you, \
+         and the read goes on once they allow it. Never ask for one they did not bring up. \
+         Credential files are always refused. If you need anything else, ask your person.";
 
 /// How the Overseer links to what it names, and hears what its person did.
 const LINKS: &str = "A task's key in your words (`APP-4`) is a link your person can open. A \

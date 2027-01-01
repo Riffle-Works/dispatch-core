@@ -206,6 +206,7 @@ mod tests {
             Decider::Policy(Kind::Permission)
         );
         assert_eq!(decider("gate", Some("cloud-setup")), Decider::Person);
+        assert_eq!(decider("gate", Some("file-read")), Decider::Person);
         assert_eq!(decider("proposal", None), Decider::Person);
         assert_eq!(decider("question", None), Decider::Manager);
         assert_eq!(decider("pr", None), Decider::Policy(Kind::Merge));

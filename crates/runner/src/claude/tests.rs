@@ -309,3 +309,13 @@ fn a_pattern_that_matches_no_file_never_stops_an_agents_command() {
     assert_eq!(settings["env"]["CLAUDE_ENV_FILE"], "/core/mcp/t1.sh");
     assert!(SHELL_ENV.contains("ZSH_VERSION") && SHELL_ENV.contains("no_nomatch"));
 }
+
+#[test]
+fn an_allowed_call_goes_on_with_the_input_put_in_its_place_and_a_denied_one_never() {
+    let real = json!({ "file_path": "/real" });
+    let out = hook_answer(Some((true, "ok")), Some(&real), None).unwrap();
+    assert_eq!(out["hookSpecificOutput"]["updatedInput"], real);
+    let out = hook_answer(Some((false, "no")), Some(&real), None).unwrap();
+    assert!(out["hookSpecificOutput"]["updatedInput"].is_null());
+    assert_eq!(prompt_answer(true, "", Some(&real))["updatedInput"], real);
+}

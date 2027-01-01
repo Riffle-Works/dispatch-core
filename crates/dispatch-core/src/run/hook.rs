@@ -67,12 +67,12 @@ pub fn run(paths: Result<Paths, RpcError>) {
     let (verdict, context) = asked(read)
         .and_then(|input| answer(paths, &input))
         .unwrap_or_else(|e| (undecided(&e), None));
-    let decision = match &verdict {
-        Verdict::Allow => Some((true, "a person approved this")),
-        Verdict::Deny(why) => Some((false, why.as_str())),
-        Verdict::Pass => None,
+    let (decision, instead) = match &verdict {
+        Verdict::Allow(input) => (Some((true, "a person approved this")), input.as_ref()),
+        Verdict::Deny(why) => (Some((false, why.as_str())), None),
+        Verdict::Pass => (None, None),
     };
-    if let Some(out) = runner::claude::hook_answer(decision, context.as_deref()) {
+    if let Some(out) = runner::claude::hook_answer(decision, instead, context.as_deref()) {
         println!("{out}");
     }
 }

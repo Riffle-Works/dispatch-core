@@ -98,6 +98,41 @@ pub(super) fn granted(
     Ok(n > 0)
 }
 
+/// How long a person's yes to a read lasts at most: it ends sooner with
+/// its conversation, or when that rolls over.
+const READ_FOR_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Keep a person's yes to reading, in `conversation` only. `overseer.grant`
+/// makes no such grant: only answering the gate does.
+pub(super) fn allow_reads(
+    conn: &rusqlite::Connection,
+    kinds: &[String],
+    by: &str,
+    conversation: &str,
+) -> Result<(), RpcError> {
+    for kind in kinds {
+        conn.execute(
+            "INSERT OR REPLACE INTO overseer_grants (kind, until_ms, by, conversation)
+             VALUES (?1, ?2, ?3, ?4)",
+            (kind, kernel::now_ms() + READ_FOR_MS, by, conversation),
+        )?;
+    }
+    Ok(())
+}
+
+/// The read grants in force now in `conversation`.
+pub(super) fn reads(
+    conn: &rusqlite::Connection,
+    conversation: &str,
+) -> Result<Vec<String>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT kind FROM overseer_grants WHERE until_ms > ?1 AND conversation = ?2
+         AND (kind LIKE 'read:%' OR kind LIKE 'read-folder:%')",
+    )?;
+    let rows = stmt.query_map((kernel::now_ms(), conversation), |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +159,8 @@ mod tests {
         )
         .unwrap();
         assert!(granted(&conn, "split", "o-2").unwrap(), "a standing grant");
+        allow_reads(&conn, &["read:/a".into()], "human:me", "o-1").unwrap();
+        assert_eq!(reads(&conn, "o-1").unwrap(), ["read:/a"]);
+        assert_eq!(reads(&conn, "o-2").unwrap(), Vec::<String>::new());
     }
 }
