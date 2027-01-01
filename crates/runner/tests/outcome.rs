@@ -116,8 +116,8 @@ fn what_was_left_unfinished_outlives_later_turns_and_a_long_summary() {
         o.text()
     );
 
-    let long = format!("{}\n\n{left}", "x".repeat(5000));
-    let o = build(&run(), &[entry("result", &long, Phase::Work)], &[]);
+    let wordy = format!("{}\n\n{left}", "x".repeat(5000));
+    let o = build(&run(), &[entry("result", &wordy, Phase::Work)], &[]);
     assert!(o.text().contains("- Run lint."), "the summary's cut hid it");
 
     // What the summary already shows is not said twice.

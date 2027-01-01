@@ -90,7 +90,7 @@ fn what_an_agent_left_is_committed() {
     let (left, files) = lab.commit();
     assert!(left.committed && left.held.is_empty(), "{left:?}");
     assert_eq!(files.len(), 2, "{files:?}");
-    assert!(uncommitted(&lab.wt).unwrap().is_empty());
+    assert_eq!(uncommitted(&lab.wt).unwrap(), Vec::<String>::new());
     assert_eq!(lab.commit().0, Leftovers::default(), "nothing is left");
 }
 
