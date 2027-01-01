@@ -115,7 +115,6 @@ pub fn settings(repo: &Path, head: &str, snap: &str, how: &How) -> Result<(), Rp
         return Ok(());
     }
     let ours = start_of(repo, &base_branch(repo)?, head)?;
-    // Its commits too: what one adds and a later one hides is a checkout away.
     let mut changed = String::new();
     for at in [snap, head] {
         let mut args = vec!["diff", "--name-only", "--no-renames", &ours, at, "--"];
@@ -123,6 +122,13 @@ pub fn settings(repo: &Path, head: &str, snap: &str, how: &How) -> Result<(), Rp
         changed.push_str(&git(repo, &args)?);
         changed.push('\n');
     }
+    // Each commit too: what one adds and a later one hides is a checkout
+    // away. `-c` lists what a merge changed itself, not what it brought.
+    let commits = format!("{ours}..{head}");
+    let mut args = vec!["log", "--format=", "--name-only", "--no-renames", "-c"];
+    args.extend(["--full-history", &commits, "--"]);
+    args.extend(SETTINGS);
+    changed.push_str(&git(repo, &args)?);
     let Some(first) = changed.lines().find(|l| !l.is_empty()) else {
         return Ok(());
     };
@@ -225,5 +231,45 @@ mod tests {
         ] {
             assert!(inside(&root, Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn settings_a_later_commit_hides_are_found_and_the_projects_own_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let run = |args: &[&str]| {
+            let mut all = crate::merge::IDENTITY.to_vec();
+            all.extend(args);
+            git(repo, &all).unwrap()
+        };
+        let save = |path: &str, text: &str| {
+            let file = repo.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+            run(&["add", "-A"]);
+            run(&["commit", "-q", "-m", path]);
+        };
+        // The project stays on `main`, as `settings` reads it.
+        let refused = || {
+            let tip = run(&["rev-parse", "dispatch/r"]);
+            run(&["checkout", "-q", "main"]);
+            let said = settings(repo, &tip, &tip, &how(false, None));
+            run(&["checkout", "-q", "dispatch/r"]);
+            said.err().map(|e| e.message)
+        };
+        run(&["init", "-q", "-b", "main"]);
+        save("a.txt", "a");
+        run(&["checkout", "-q", "-b", "dispatch/r"]);
+        save("b.txt", "b");
+        run(&["checkout", "-q", "main"]);
+        save(".claude/settings.json", "{}");
+        run(&["checkout", "-q", "dispatch/r"]);
+        run(&["merge", "-q", "--no-edit", "main"]);
+        assert_eq!(refused(), None, "a merge brought the project's own");
+
+        save(".claude/settings.json", "{\"hooks\":{}}");
+        save(".claude/settings.json", "{}");
+        let why = refused().unwrap();
+        assert!(why.contains(".claude/settings.json"), "{why}");
     }
 }
