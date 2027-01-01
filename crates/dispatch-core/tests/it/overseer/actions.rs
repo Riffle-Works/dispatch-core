@@ -89,6 +89,41 @@ fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
     );
 }
 
+/// An action that asks is listed with everything else that waits on the
+/// person, so a screen that draws `items` shows it and can answer it.
+#[test]
+fn an_action_that_asks_is_among_what_waits_on_the_person() {
+    let repo = Repo::new("");
+    repo.call("policy.set", &json!({ "kind": "send-back", "mode": "ask" }));
+    let task = stuck_task(&repo);
+    lead_here(&repo);
+    open(
+        &repo,
+        &act_script(&json!({ "kind": "requeue", "project": "p", "task": task })),
+    );
+    fail_a_run(&repo, "Elsewhere");
+    let asked = wait_action(&repo, |a| a["state"] == "queued" && a["gate"].is_string());
+    let gate = &asked["gate"];
+    let listed = || {
+        let items = repo.call("overseer.attention", &json!({}))["items"].clone();
+        let of_gate = |i: &&Value| i["item"] == *gate;
+        items.as_array().unwrap().iter().find(of_gate).cloned()
+    };
+    let item = listed().expect("it waits on the person");
+    assert_eq!(item["kind"], "gate", "{item}");
+    assert_eq!(item["gateType"], "overseer-action", "{item}");
+    assert_eq!(item["level"], "person", "{item}");
+    assert!(item["project"].is_string(), "{item}");
+    assert_eq!(item["asked"]["text"], asked["summary"], "{item}");
+
+    repo.call(
+        "overseer.answer",
+        &json!({ "item": gate, "choice": "deny" }),
+    );
+    wait_action(&repo, |a| a["id"] == asked["id"] && a["state"] == "denied");
+    assert!(listed().is_none(), "answered, so it waits no more");
+}
+
 #[test]
 fn a_granted_action_is_taken_at_once() {
     let repo = Repo::new("");

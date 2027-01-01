@@ -185,8 +185,8 @@ struct Attention {
     reviews: Vec<Item>,
     /// Everything waiting on this person, each with what to do and how to
     /// answer it: gates and questions from every session (the Overseer's
-    /// own tool calls included; its queued actions are in
-    /// `overseer.actions`), runs ready to merge, runs that failed,
+    /// own tool calls and the actions it asks for included; `gate.get` has
+    /// an action whole), runs ready to merge, runs that failed,
     /// teammates' departures; and agents' task requests, which are the
     /// Overseer's to answer (`overseer.answerRequest`).
     /// `overseer.answer` takes each `item`.

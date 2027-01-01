@@ -108,7 +108,7 @@ fn candidates(
 /// Gates and questions blocking any session, the Overseer's own included:
 /// a tool call it waits on shows in Needs you like any other, though it is
 /// never reported to the Overseer, and the Overseer never answers a gate.
-/// The actions it queues for the person's word are `overseer.actions`'.
+/// So does every action it queues for the person's word.
 fn blocking(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let overseers = words(conn, "SELECT session FROM overseer_sessions")?;
     let mut out = Vec::new();
@@ -129,20 +129,37 @@ fn blocking(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> 
         };
         let asked = flag::asked(&m.body, m.data.as_ref());
         let mut w = match gate_type(&m) {
-            // The Overseer's own action: a proposal waits on the person as
-            // one; anything else it asked is `overseer.actions`'.
-            // Only the core raises one (`gate.ask` refuses clients), as an
-            // Overseer's session: anything else never shows as a proposal.
+            // The Overseer's own action: one its policy says to propose
+            // waits as a proposal, any other as a gate. Only the core
+            // raises one (`gate.ask` refuses clients), as an Overseer's
+            // session: anything else never shows as a proposal.
             Some(GateType::OverseerAction) => match m.data.as_ref() {
                 Some(d) if d["mode"] == "propose" && matches!(who, Who::Overseer) => {
                     flag::proposal(
                         &m.id,
                         m.choices.as_deref().unwrap_or_default(),
                         d["project"]["id"].as_str(),
+                        asked,
                         m.created_at_ms,
                     )
                 }
-                _ => continue,
+                d => {
+                    let project = d.and_then(|d| d["project"]["id"].as_str());
+                    flag::Waiting {
+                        project: run
+                            .as_ref()
+                            .map(|r| r.project.clone())
+                            .or(project.map(str::to_owned)),
+                        ..flag::gate(
+                            &m.id,
+                            &word(&GateType::OverseerAction),
+                            m.choices.as_deref().unwrap_or_default(),
+                            who,
+                            asked,
+                            m.created_at_ms,
+                        )
+                    }
+                }
             },
             Some(ty) => flag::gate(
                 &m.id,
