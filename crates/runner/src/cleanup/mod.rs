@@ -2,7 +2,7 @@
 //! output from idle ones, and saying how much disk each uses.
 //!
 //! `settings` holds `worktrees.*`, `rules` decides, `scan` looks and
-//! `apply` acts; `measure` sizes them for usage. `api` adds
+//! `apply` acts; `nested` checks repositories inside one; `measure` sizes them for usage. `api` adds
 //! `worktrees.usage`, `worktrees.clean` and the settings methods; `sweep`
 //! cleans on its own every half hour; `cache` sends runs' Rust compiles
 //! through sccache when it is installed.
@@ -12,6 +12,7 @@ pub mod apply;
 pub mod cache;
 pub(crate) mod lifecycle;
 pub mod measure;
+mod nested;
 pub mod rules;
 pub mod scan;
 pub mod settings;

@@ -3,11 +3,14 @@
 //! run), then names the folders to clean, and consent works as for every
 //! other action.
 
-use kernel::methods::{Access, MethodTable, method};
+use kernel::Kernel;
+use kernel::methods::{Access, Caller, MethodTable, Transport, method};
+use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_json::{Value, json};
 
-use super::act::ActParams;
+use super::act::{ActParams, Outcome};
 use super::act_api::ask_to_act;
 use crate::methods::task::board::Board;
 
@@ -46,4 +49,101 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         )
         .access(Access::Overseer),
     );
+}
+
+/// Clean the worktrees the action names.
+pub fn carry_out(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
+    let done = kernel.call(
+        Caller::new(Transport::InProcess),
+        "worktrees.clean",
+        json!({ "only": p.paths }),
+    )?;
+    came_to(&done).map(Outcome::said)
+}
+
+/// What a clean did, and each path it left and why; an error when it
+/// cleaned none.
+fn came_to(done: &Value) -> Result<String, RpcError> {
+    let word = |i: &Value, k: &str| i[k].as_str().unwrap_or_default().to_owned();
+    let (mut removed, mut pruned, mut left) = (0, Vec::new(), Vec::new());
+    for i in done["items"].as_array().into_iter().flatten() {
+        let (path, why) = (word(i, "path"), word(i, "why"));
+        match (i["action"].as_str(), i["error"].as_str()) {
+            (Some("keep"), _) => left.push(format!("{path} ({why})")),
+            (_, Some(error)) => left.push(format!("{path} ({error})")),
+            (Some("prune"), _) => pruned.push(format!("{path} ({why})")),
+            _ => removed += 1,
+        }
+    }
+    for path in done["notFound"].as_array().into_iter().flatten() {
+        let path = path.as_str().unwrap_or_default();
+        left.push(format!("{path} (no project here has a worktree there)"));
+    }
+    if removed == 0 && pruned.is_empty() {
+        let why = if left.is_empty() {
+            "nothing was there to clean".to_owned()
+        } else {
+            left.join("; ")
+        };
+        return Err(RpcError::conflict(format!(
+            "no worktree was cleaned: {why}"
+        )));
+    }
+    let mut did = Vec::new();
+    if removed > 0 {
+        let s = if removed == 1 { "" } else { "s" };
+        did.push(format!("removed {removed} worktree{s}"));
+    }
+    if !pruned.is_empty() {
+        did.push(format!(
+            "deleted only build output in {}",
+            pruned.join("; ")
+        ));
+    }
+    let freed = done["freedBytes"].as_u64().unwrap_or(0) / (1024 * 1024);
+    did.push(format!("freed {freed} MiB"));
+    if !left.is_empty() {
+        did.push(format!("not cleaned: {}", left.join("; ")));
+    }
+    Ok(did.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clean_that_did_nothing_is_an_error_naming_each_path_and_why() {
+        let err = came_to(
+            &json!({ "freedBytes": 0, "notFound": ["/w/gone"], "items": [
+            { "path": "/w/kept", "action": "keep", "why": "its run is live" },
+            { "path": "/w/failed", "action": "remove", "why": "its run landed or closed",
+              "error": "fatal: no" },
+        ] }),
+        )
+        .unwrap_err();
+        for told in [
+            "/w/kept (its run is live)",
+            "/w/failed (fatal: no)",
+            "/w/gone (no project here",
+        ] {
+            assert!(err.message.contains(told), "{}", err.message);
+        }
+        assert!(came_to(&json!({ "items": [] })).is_err());
+    }
+
+    #[test]
+    fn a_partial_clean_says_what_went_and_what_stayed() {
+        let said = came_to(&json!({ "freedBytes": 3 * 1024 * 1024, "items": [
+            { "path": "/w/a", "action": "remove", "why": "done" },
+            { "path": "/w/b", "action": "prune", "why": "idle 30 hours" },
+            { "path": "/w/c", "action": "keep", "why": "its run is live" },
+        ] }))
+        .unwrap();
+        assert_eq!(
+            said,
+            "removed 1 worktree, deleted only build output in /w/b (idle 30 hours), \
+             freed 3 MiB, not cleaned: /w/c (its run is live)"
+        );
+    }
 }

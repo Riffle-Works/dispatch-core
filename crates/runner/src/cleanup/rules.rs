@@ -66,6 +66,8 @@ pub struct Facts {
     pub locked: bool,
     /// Tracked changes or untracked files (ignored ones do not count).
     pub dirty: bool,
+    /// Work only a repository inside it holds, as the end of a sentence.
+    pub nested: Option<String>,
     pub commits: Commits,
     /// Since the last change seen to it, in milliseconds.
     pub idle_ms: i64,
@@ -157,15 +159,18 @@ pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
     }
     let removing = s.cleanup != Cleanup::Never || explicit;
     if removing && let Some(why) = due(s, f) {
-        if f.dirty {
+        let unsaved = if f.dirty {
+            Some("it has uncommitted changes")
+        } else {
+            f.nested.as_deref()
+        };
+        if let Some(unsaved) = unsaved {
             // Its work is over, so its build output is only disk.
             if s.prune_build_output && f.has_build {
-                return Verdict::Prune(format!(
-                    "{why}, but it has uncommitted changes: only its build output goes"
-                ));
+                return Verdict::Prune(format!("{why}, but {unsaved}: only its build output goes"));
             }
             return Verdict::Keep {
-                why: format!("{why}, but it has uncommitted changes"),
+                why: format!("{why}, but {unsaved}"),
                 flag: true,
             };
         }

@@ -240,6 +240,7 @@ pub fn look(f: &Found, origin: Origin, run: Option<RunNow>, now: SystemTime) -> 
             run,
             locked: f.locked,
             dirty,
+            nested: super::nested::look(dir).unsaved,
             commits,
             idle_ms,
             has_build: !builds.is_empty(),

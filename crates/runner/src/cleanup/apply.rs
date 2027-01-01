@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use super::nested;
 use super::rules::{Commits, Origin, Verdict, decide};
 use super::scan::{look, read_git, size};
 use super::settings::Settings;
@@ -49,6 +50,8 @@ pub struct Item {
 pub struct Cleaned {
     pub dry_run: bool,
     pub items: Vec<Item>,
+    /// Paths of `only` that are no worktree of a project on this machine.
+    pub not_found: Vec<String>,
     /// The bytes removed and pruned items free (or would).
     pub freed_bytes: u64,
 }
@@ -64,15 +67,17 @@ pub fn clean(
     only: Option<&[String]>,
 ) -> Cleaned {
     let now = SystemTime::now();
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let is = |t: &Target, p: &str| real(&t.found.path) == real(Path::new(p));
     let chosen: Vec<&Target> = targets
         .iter()
-        .filter(|t| {
-            only.is_none_or(|o| {
-                let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-                let mine = real(&t.found.path);
-                o.iter().any(|p| real(Path::new(p)) == mine)
-            })
-        })
+        .filter(|t| only.is_none_or(|o| o.iter().any(|p| is(t, p))))
+        .collect();
+    let not_found = only
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| !chosen.iter().any(|t| is(t, p)))
+        .cloned()
         .collect();
     let items = parallel(&chosen, |t| one(t, settings, explicit, dry_run, now));
     let freed_bytes = items
@@ -83,6 +88,7 @@ pub fn clean(
     Cleaned {
         dry_run,
         items,
+        not_found,
         freed_bytes,
     }
 }
@@ -145,17 +151,31 @@ fn prune(dirs: &[std::path::PathBuf]) -> Result<(), String> {
 
 /// Remove a linked worktree with git, which refuses one that has changes,
 /// and its branch when git agrees it is merged (`branch -d`). Never the main
-/// checkout, nor anything holding it.
+/// checkout, nor anything holding it. One holding another repository git
+/// removes only when forced, so git's check is made here first, now: sizing
+/// it took a while.
 fn remove(t: &Target, merged: bool) -> Result<(), String> {
     let (path, repo) = (&t.found.path, &t.found.repo);
     if path == repo || repo.starts_with(path) {
         return Err("refused: that is the project's own checkout".into());
     }
     let shown = path.to_string_lossy();
+    let inside = nested::look(path);
+    let mut args = vec!["worktree", "remove"];
+    if inside.any {
+        if read_git(path, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty()) {
+            return Err("refused: it has uncommitted changes".into());
+        }
+        args.push("--force");
+    }
+    if let Some(unsaved) = inside.unsaved {
+        return Err(format!("refused: {unsaved}"));
+    }
+    args.push(&shown);
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(repo)
-        .args(["worktree", "remove", &shown])
+        .args(&args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
         .map_err(|e| format!("run git: {e}"))?;
@@ -196,4 +216,69 @@ pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync
     });
     out.sort_by_key(|(i, _)| *i);
     out.into_iter().map(|(_, r)| r).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cleanup::scan::Found;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=T", "-c", "user.email=t@t"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    }
+
+    /// Work that appears after the clean decided, before it removes.
+    #[test]
+    fn a_forced_removal_checks_for_unsaved_work_once_more() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, wt) = (tmp.path().join("repo"), tmp.path().join("wt"));
+        std::fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let shown = wt.to_string_lossy().into_owned();
+        git(&repo, &["worktree", "add", "-q", "-b", "r-1", &shown]);
+        let from = repo.to_string_lossy().into_owned();
+        git(&wt, &["clone", "-q", &from, "lib"]);
+        git(&wt, &["add", "-A"]);
+        git(&wt, &["commit", "-q", "-m", "work"]);
+        let target = Target {
+            found: Found {
+                path: wt.clone(),
+                repo,
+                project: "p-1".into(),
+                branch: Some("r-1".into()),
+                locked: false,
+            },
+            origin: Origin::Run,
+            run: None,
+        };
+
+        std::fs::write(wt.join("late.txt"), "x").unwrap();
+        let err = remove(&target, false).unwrap_err();
+        assert_eq!(err, "refused: it has uncommitted changes");
+        std::fs::remove_file(wt.join("late.txt")).unwrap();
+
+        git(
+            &wt.join("lib"),
+            &["commit", "-q", "--allow-empty", "-m", "late"],
+        );
+        git(&wt, &["commit", "-q", "-am", "point at it"]);
+        let err = remove(&target, false).unwrap_err();
+        assert_eq!(err, "refused: `lib` inside it has commits on no remote");
+        assert!(wt.exists());
+
+        git(
+            &wt.join("lib"),
+            &["push", "-q", "origin", "HEAD:refs/heads/late"],
+        );
+        remove(&target, false).unwrap();
+        assert!(!wt.exists());
+    }
 }

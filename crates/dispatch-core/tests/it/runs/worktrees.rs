@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::Repo;
+use super::{Repo, git};
 
 const CONFIG: &str = "landing:\n  pollSeconds: 1\n";
 
@@ -195,4 +195,49 @@ fn a_set_folder_takes_new_runs_worktrees_and_cleaning_finds_them() {
     assert!(!Path::new(&wt).exists());
     let reset = repo.call("worktrees.configure", &json!({ "folder": "" }));
     assert!(reset.get("folder").is_none(), "{reset}");
+}
+
+/// What the Overseer's clean of `paths` came to: its state and outcome.
+fn overseer_cleans(repo: &Repo, paths: &[&str]) -> (String, String) {
+    let done = repo.call(
+        "overseer.cleanWorktrees",
+        &json!({ "project": "p", "paths": paths }),
+    );
+    let word = |k: &str| done[k].as_str().unwrap_or_default().to_owned();
+    (word("state"), word("outcome"))
+}
+
+#[test]
+fn the_overseer_removes_a_listed_worktree_holding_a_clone_and_says_what_it_left() {
+    let repo = Repo::new("");
+    let (task, id) = ready(&repo, "a.txt");
+    let wt = worktree_of(&repo, &id);
+    // What an agent's `git add -A` leaves of a clone it made to read.
+    let clone = Path::new(&wt).join("scratch/lib");
+    let from = repo.dir.to_string_lossy().into_owned();
+    git(Path::new(&wt), &["clone", "-q", &from, "scratch/lib"]);
+    git(Path::new(&wt), &["add", "-A"]);
+    git(Path::new(&wt), &["commit", "-q", "-m", "Uncommitted work"]);
+    set_done(&repo, &task);
+    repo.wait_state(&id, "stopped");
+
+    std::fs::write(clone.join("new.txt"), "only here\n").unwrap();
+    let (state, outcome) = overseer_cleans(&repo, &[&wt]);
+    assert_eq!(state, "failed", "{outcome}");
+    assert!(
+        outcome.contains(&wt) && outcome.contains("uncommitted changes"),
+        "{outcome}"
+    );
+    std::fs::remove_file(clone.join("new.txt")).unwrap();
+
+    let dry = repo.call("worktrees.clean", &json!({ "dryRun": true, "only": [wt] }));
+    assert_eq!(dry["items"][0]["action"], "remove", "{dry}");
+    let (state, outcome) = overseer_cleans(&repo, &[&wt, "/no/such/worktree"]);
+    assert_eq!(state, "done", "{outcome}");
+    assert!(
+        outcome.contains("removed 1 worktree")
+            && outcome.contains("not cleaned: /no/such/worktree"),
+        "{outcome}"
+    );
+    assert!(!Path::new(&wt).exists());
 }
