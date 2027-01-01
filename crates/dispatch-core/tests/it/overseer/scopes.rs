@@ -9,7 +9,7 @@ use crate::runs::{FAKE, Repo};
 
 /// Open a conversation at `scope` whose agent is the fake Claude Code
 /// playing `script`.
-fn open_at(repo: &Repo, scope: &Value, script: &Value) -> Value {
+pub(super) fn open_at(repo: &Repo, scope: &Value, script: &Value) -> Value {
     let file = repo.session.home.path().join("overseer-script.json");
     std::fs::write(&file, script.to_string()).unwrap();
     repo.call(

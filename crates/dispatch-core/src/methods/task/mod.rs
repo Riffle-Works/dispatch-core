@@ -95,6 +95,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "Show a task, with its records.",
             move |ctx, p: GetParams| b.task(ctx, &Board::project_to_read(ctx, &p.project)?, &p.id),
         )
+        .reads()
         .positional(&["id"])
         .render(render_full),
     );
@@ -130,6 +131,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(TaskList { tasks })
             },
         )
+        .reads()
         .render(render_list),
     );
     let b = board.clone();
@@ -156,6 +158,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(NextList { tasks })
             },
         )
+        .reads()
         .render(render_next),
     );
 }

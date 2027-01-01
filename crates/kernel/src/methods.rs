@@ -190,6 +190,9 @@ pub struct MethodDef {
     pub cli_fills: &'static [&'static str],
     /// The tier a caller needs. The operator's, unless declared otherwise.
     pub access: Access,
+    /// Whether it only reads (`reads`): calling it changes, sends, starts
+    /// and stops nothing.
+    pub reads: bool,
     /// Whether a paired phone may call it (`MethodTable::open_to_phone`).
     pub phone: bool,
     /// Params a phone may not set on it, such as a program to run.
@@ -234,6 +237,14 @@ impl MethodDef {
     #[must_use]
     pub fn access(mut self, access: Access) -> Self {
         self.access = access;
+        self
+    }
+
+    /// Mark a method that only reads: the Overseer calls its tool without
+    /// asking. One that writes anything, even a note of its use, is not.
+    #[must_use]
+    pub fn reads(mut self) -> Self {
+        self.reads = true;
         self
     }
 
@@ -289,6 +300,7 @@ where
         paths: &[],
         cli_fills: &[],
         access: Access::Operator,
+        reads: false,
         phone: false,
         phone_denied: &[],
         handler,

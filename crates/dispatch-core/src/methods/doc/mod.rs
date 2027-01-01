@@ -130,6 +130,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(DocList { docs })
             },
         )
+        .reads()
         .render(render::list),
     );
     let b = board.clone();
@@ -143,6 +144,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 handlers::get(&b, ctx, &project, &p)
             },
         )
+        .reads()
         .positional(&["doc"])
         .render(|v| v["text"].as_str().unwrap_or("").to_owned()),
     );
@@ -172,6 +174,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 Ok(HitList { hits })
             },
         )
+        .reads()
         .positional(&["query"]),
     );
     let b = board.clone();

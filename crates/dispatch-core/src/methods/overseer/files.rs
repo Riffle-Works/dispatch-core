@@ -80,6 +80,7 @@ pub fn register(table: &mut MethodTable) {
              so the Overseer can find what to read.",
             |ctx, p: FilesParams| ctx.kernel.read(|conn| files(conn, &p)),
         )
+        .reads()
         .access(Access::Overseer),
     );
 }

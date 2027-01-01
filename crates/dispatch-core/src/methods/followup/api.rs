@@ -530,6 +530,7 @@ pub(super) fn register(table: &mut MethodTable) {
              ones it filed.",
             |ctx, p: ListParams| list(ctx, &p),
         )
+        .reads()
         .access(Access::Session),
     );
     table.add(

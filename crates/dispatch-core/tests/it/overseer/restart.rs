@@ -18,21 +18,10 @@ use crate::runs::Repo;
 /// run's terminals recorded as ended (no one heard it), and the turn's
 /// session never recorded.
 fn die_hard(repo: &Repo, conversation: &str, terminals: &[&str]) {
-    let pid: u32 = std::fs::read_to_string(repo.session.dir().join("core.pid"))
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    kill(pid);
-    let deadline = Instant::now() + Duration::from_mins(1);
-    while alive(pid) {
-        assert!(Instant::now() < deadline, "the core did not die");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    kill_core(repo);
     for p in repo.session.terminal_pids() {
         kill(p);
     }
-    let _ = std::fs::remove_file(repo.session.socket());
     let db = rusqlite::Connection::open(repo.session.dir().join("machine.db")).unwrap();
     for t in terminals {
         db.execute(
@@ -46,6 +35,79 @@ fn die_hard(repo: &Repo, conversation: &str, terminals: &[&str]) {
         [conversation],
     )
     .unwrap();
+}
+
+/// Kill the core alone: what its terminals hold lives on.
+fn kill_core(repo: &Repo) {
+    let pid: u32 = std::fs::read_to_string(repo.session.dir().join("core.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    kill(pid);
+    let deadline = Instant::now() + Duration::from_mins(1);
+    while alive(pid) {
+        assert!(Instant::now() < deadline, "the core did not die");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_file(repo.session.socket());
+}
+
+/// An older core asked the person about a tool this one knows only reads.
+/// Its request leaves Needs you, and the turn held on it goes on.
+#[test]
+fn a_read_an_older_core_asked_about_leaves_needs_you() {
+    let repo = Repo::new("");
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_label", "arguments": { "label": "planning" }, "ask": true },
+            { "say": "after" },
+        ] }),
+    );
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "look" }),
+    );
+    let gate = wait_gate(&repo, "mcp__dispatch__session_label");
+    kill_core(&repo);
+    let db = rusqlite::Connection::open(repo.session.dir().join("machine.db")).unwrap();
+    let changed = db
+        .execute(
+            "UPDATE messages SET data = replace(data, 'session_label', 'chat_read') WHERE id = ?1",
+            [&gate],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    drop(db);
+
+    let attention = repo.call("overseer.attention", &json!({}));
+    assert_eq!(attention["gates"], json!([]), "{attention:#}");
+    let got = repo.call("gate.get", &json!({ "gate": gate }));
+    assert_eq!(got["answer"]["choice"], "approve", "{got:#}");
+    assert!(got["answer"]["data"]["withdrawn"].is_string(), "{got:#}");
+    let log = super::talk::text(&super::talk::wait_quiet(&repo, &id));
+    assert!(log.contains("[assistant] after"), "{log}");
+}
+
+/// A write an older core asked about still waits on its person.
+#[test]
+fn a_write_asked_about_still_waits_after_a_restart() {
+    let repo = Repo::new("");
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_label", "arguments": { "label": "planning" }, "ask": true },
+        ] }),
+    );
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "look" }),
+    );
+    let gate = wait_gate(&repo, "mcp__dispatch__session_label");
+    kill_core(&repo);
+    let got = repo.call("gate.get", &json!({ "gate": gate }));
+    assert!(got["answer"].is_null(), "{got:#}");
 }
 
 #[test]

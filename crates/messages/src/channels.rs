@@ -170,6 +170,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 })
             },
         )
+        .reads()
         .access(Access::Session),
     );
 }

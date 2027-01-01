@@ -269,7 +269,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.stuck",
             "Claimed work whose holder stalled, ended or is blocked.",
             move |ctx, _: NoParams| stuck(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     let b = board.clone();
     overseer_only(
@@ -278,7 +279,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.collisions",
             "Open tasks that declare paths a claim already writes.",
             move |ctx, _: NoParams| collisions(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     let b = board.clone();
     overseer_only(
@@ -288,7 +290,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "What needs a person: open gates, tasks in review, and every item waiting on \
              them with what to do and how to answer it.",
             move |ctx, _: NoParams| attention(&b, ctx),
-        ),
+        )
+        .reads(),
     );
     overseer_only(
         table,
@@ -300,7 +303,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                     willing: ctx.kernel.read(willing)?,
                 })
             },
-        ),
+        )
+        .reads(),
     );
     overseer_only(
         table,
@@ -308,7 +312,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "overseer.grants",
             "The grants in force.",
             |ctx, _: NoParams| grants(ctx),
-        ),
+        )
+        .reads(),
     );
 }
 

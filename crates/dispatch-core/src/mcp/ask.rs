@@ -88,6 +88,7 @@ pub fn ask_tool() -> Tool {
             wait(client, &sent["message"]["id"], wait_seconds(&input))
         }),
         plain: false,
+        reads: false,
     }
 }
 
@@ -107,6 +108,8 @@ pub fn wait_tool() -> Tool {
         ),
         call: Box::new(|client, input| wait(client, &input["message"], wait_seconds(&input))),
         plain: false,
+        // `message.wait` marks nothing.
+        reads: true,
     }
 }
 

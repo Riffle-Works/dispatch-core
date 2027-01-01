@@ -126,6 +126,7 @@ pub(crate) fn register(table: &mut MethodTable, watch: &Arc<Watch>, links: &Arc<
                 })
             },
         )
+        .reads()
         .render(render)
         // A read anyone here may make: the Overseer says why work waits.
         .access(Access::Session),

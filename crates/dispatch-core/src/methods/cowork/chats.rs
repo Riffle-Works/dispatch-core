@@ -215,6 +215,7 @@ pub(super) fn register(table: &mut MethodTable, imports: &Arc<Imports>) {
                 Ok(found)
             },
         )
+        .reads()
         .positional(&["query"])
         .paths(&["folder"])
         .access(Access::Session),
@@ -238,6 +239,7 @@ pub(super) fn register(table: &mut MethodTable, imports: &Arc<Imports>) {
                 })
             },
         )
+        .reads()
         .positional(&["chat"])
         .access(Access::Session),
     );

@@ -326,6 +326,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 })
             },
         )
+        .reads()
         .positional(&["gate"])
         .access(Access::Session),
     );

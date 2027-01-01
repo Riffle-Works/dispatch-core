@@ -140,6 +140,7 @@ pub fn register(table: &mut MethodTable) {
             "What the Overseer has spent, per conversation and in all, and its cap.",
             |ctx, _: NoParams| cost(ctx),
         )
+        .reads()
         .access(Access::Overseer),
     );
     table.add(method(

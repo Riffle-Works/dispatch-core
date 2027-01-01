@@ -66,6 +66,7 @@ pub fn register(table: &mut MethodTable, sessions: &Arc<sessions::Sessions>) {
              session may read its own.",
             move |ctx, p: DiffParams| diff(ctx, &s, &p),
         )
+        .reads()
         .positional(&["run"])
         .access(Access::Session),
     );

@@ -60,6 +60,7 @@ fn record(name: &'static str, kind: &'static str, about: &str, properties: &Valu
             client.call("run.record", &json!({ "kind": kind, "entry": input }))
         }),
         plain: false,
+        reads: false,
     }
 }
 
@@ -91,6 +92,7 @@ fn approve() -> Tool {
             Ok(Value::from(answer.to_string()))
         }),
         plain: true,
+        reads: false,
     }
 }
 

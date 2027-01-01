@@ -10,6 +10,9 @@ a plan in `docs/plans/`.
   its name, params, result, doc and handler. Dispatch, the schema, the CLI and
   the command reference all come from that declaration. Never write a second
   list of methods by hand.
+- **Mark what only reads.** A method that changes nothing, not even a note of
+  its use, is declared with `.reads()`: an Overseer calls its tool without
+  asking.
 - **The API only grows.** `schema/released.openrpc.json` is the API as last
   released. A test fails on any change that would break a client of it:
   removing a method or a field, adding a required input, or changing a type.
