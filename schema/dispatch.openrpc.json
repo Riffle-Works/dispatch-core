@@ -38703,7 +38703,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -38711,6 +38711,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
