@@ -21,7 +21,9 @@ use serde_json::{Value, json};
 
 use crate::http::{Http, Request};
 use crate::merge::Values;
-use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
+use crate::tracker::{
+    Comment, ErrorKind, Issue, Provider, Remark, Result, State, Tracker, TrackerError,
+};
 use crate::watch::Watch;
 
 const API: &str = "https://api.linear.app/graphql";
@@ -248,6 +250,14 @@ impl<H: Http> Linear<H> {
     }
 }
 
+fn comment(c: &Value) -> Comment {
+    Comment {
+        id: c["id"].as_str().unwrap_or("").to_owned(),
+        body: c["body"].as_str().unwrap_or("").to_owned(),
+        author: c["user"]["name"].as_str().unwrap_or("someone").to_owned(),
+    }
+}
+
 impl<H: Http> Tracker for Linear<H> {
     fn provider(&self) -> Provider {
         Provider::Linear
@@ -345,12 +355,42 @@ impl<H: Http> Tracker for Linear<H> {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|c| Comment {
-                id: c["id"].as_str().unwrap_or("").to_owned(),
-                body: c["body"].as_str().unwrap_or("").to_owned(),
-                author: c["user"]["name"].as_str().unwrap_or("someone").to_owned(),
-            })
+            .map(comment)
             .collect())
+    }
+
+    fn comments_since(&self, since: &str) -> Result<Option<Vec<Remark>>> {
+        let filter = json!({
+            "issue": { "team": { "id": { "eq": self.team } } },
+            "createdAt": { "gte": since },
+        });
+        let mut out = Vec::new();
+        let mut after = Value::Null;
+        for _ in 0..MAX_PAGES {
+            let data = self.query(
+                "query($f: CommentFilter, $after: String) { comments(filter: $f, after: $after, first: 100) { nodes { id body createdAt user { name } issue { id } } pageInfo { hasNextPage endCursor } } }",
+                &json!({ "f": filter, "after": after }),
+            )?;
+            let page = &data["comments"];
+            out.extend(
+                page["nodes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| Remark {
+                        issue: c["issue"]["id"].as_str().unwrap_or("").to_owned(),
+                        created_at: c["createdAt"].as_str().unwrap_or("").to_owned(),
+                        comment: comment(c),
+                    }),
+            );
+            if page["pageInfo"]["hasNextPage"] != true {
+                return Ok(Some(out));
+            }
+            after = page["pageInfo"]["endCursor"].clone();
+        }
+        Err(api(
+            "Linear returned more comments than one pass pages through; try again",
+        ))
     }
 
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {

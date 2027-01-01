@@ -4,7 +4,7 @@
 use integrate::fake::FakeTracker;
 use integrate::linear::export::Export;
 use integrate::merge::Values;
-use integrate::tracker::{Comment, Issue, Provider, Result, State, Tracker};
+use integrate::tracker::{Comment, Issue, Provider, Remark, Result, State, Tracker};
 use integrate::workspace::{
     Container, ContainerKind, Counts, DocTarget, Document, Viewer, Workspace,
 };
@@ -69,6 +69,9 @@ impl Tracker for Team {
     }
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
         self.0.comments(id)
+    }
+    fn comments_since(&self, since: &str) -> Result<Option<Vec<Remark>>> {
+        self.0.comments_since(since)
     }
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {
         self.0.add_comment(id, body)

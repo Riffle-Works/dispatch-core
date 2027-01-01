@@ -111,6 +111,15 @@ pub struct Comment {
     pub author: String,
 }
 
+/// A comment as a team-wide read gives it: with its issue and time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Remark {
+    /// The issue's id.
+    pub issue: String,
+    pub created_at: String,
+    pub comment: Comment,
+}
+
 /// Why a call failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -166,6 +175,14 @@ pub trait Tracker {
     fn update(&self, id: &str, values: &Values) -> Result<Issue>;
 
     fn comments(&self, id: &str) -> Result<Vec<Comment>>;
+
+    /// Every comment of the team made at or after `since`, in a few calls
+    /// whatever the number of issues. `None` from a service that reads
+    /// comments only issue by issue.
+    fn comments_since(&self, since: &str) -> Result<Option<Vec<Remark>>> {
+        let _ = since;
+        Ok(None)
+    }
 
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment>;
 

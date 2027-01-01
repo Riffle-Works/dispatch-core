@@ -9,7 +9,9 @@ use serde_json::Value;
 
 use crate::engine::{Incoming, Local, LocalComment, LocalTask, iso};
 use crate::merge::{Values, millis};
-use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
+use crate::tracker::{
+    Comment, ErrorKind, Issue, Provider, Remark, Result, State, Tracker, TrackerError,
+};
 use crate::workspace::{Container, DocTarget, Document, Viewer};
 
 pub use workspace::FakeAs;
@@ -229,6 +231,24 @@ impl Tracker for FakeTracker {
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
         self.call("comments")?;
         Ok(self.comments.borrow().get(id).cloned().unwrap_or_default())
+    }
+
+    /// Linear's read of a whole team, as GitHub has none. The fake keeps no
+    /// comment times, so it gives every one; the sync knows those it saw.
+    fn comments_since(&self, since: &str) -> Result<Option<Vec<Remark>>> {
+        if self.provider != Provider::Linear {
+            return Ok(None);
+        }
+        self.call("comments_since")?;
+        let all = self.comments.borrow();
+        let remarks = all.iter().flat_map(|(issue, list)| {
+            list.iter().map(|comment| Remark {
+                issue: issue.clone(),
+                created_at: since.to_owned(),
+                comment: comment.clone(),
+            })
+        });
+        Ok(Some(remarks.collect()))
     }
 
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {

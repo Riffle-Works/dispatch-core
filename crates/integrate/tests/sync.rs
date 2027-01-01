@@ -177,6 +177,12 @@ fn an_issue_opened_on_the_service_becomes_a_task_once() {
     assert_eq!(task.fields["priority"], "high");
     assert_eq!(task.fields["assignee"], "human:wyat");
     assert_eq!(task.fields["external"], format!("linear:{id}"));
+    // Its Linear key and page find it, as after an import.
+    let issue = w.tracker.issues.borrow()[&id].clone();
+    assert_eq!(task.fields["movedFrom"], json!([issue.key]));
+    let number = issue.key.rsplit_once('-').unwrap().1;
+    assert_eq!(task.fields["number"].to_string(), number);
+    assert_eq!(task.fields["links"][0]["url"], issue.url);
     let again = w.quiet();
     assert_eq!(
         (again.pulled, again.pushed, again.conflicts.len()),
@@ -405,6 +411,39 @@ fn comments_from_before_the_link_stay_put_and_posting_is_opt_in() {
         2,
         "new comments go once posting is on"
     );
+}
+
+/// A pass on a board of thousands must not ask about each issue in turn:
+/// that alone would use up Linear's hourly limit.
+#[test]
+fn linear_comments_are_read_for_the_whole_team_at_once() {
+    let mut w = World::linked(Provider::Linear);
+    for n in 0..5 {
+        w.task(&format!("t-{n}"), "Ship it");
+    }
+    w.pass(false);
+    let issue = w.issue_of("t-3");
+    w.tracker.add_comment_as(&issue, "Looks right", "kim");
+    w.tracker.calls.borrow_mut().clear();
+    let s = w.pass(false);
+    assert_eq!((s.comments_pulled, s.errors.len()), (1, 0), "{s:?}");
+    assert_eq!(w.board.tasks["t-3"].comments[0].text, "Looks right");
+    let count = |name: &str| {
+        let calls = w.tracker.calls.borrow();
+        calls.iter().filter(|c| *c == name).count()
+    };
+    assert_eq!((count("comments_since"), count("comments")), (1, 0));
+    assert_eq!(w.pass(false).comments_pulled, 0, "once only");
+    // A comment an import brought over is not copied a second time.
+    w.tracker.add_comment_as(&issue, "Shipped", "kim");
+    let task = w.board.tasks.get_mut("t-3").unwrap();
+    task.comments.push(LocalComment {
+        key: "t-3/7".into(),
+        text: "Shipped".into(),
+        author: Some("kim".into()),
+        external: Some(format!("linear-comment:c-{issue}-2")),
+    });
+    assert_eq!(w.pass(false).comments_pulled, 0);
 }
 
 #[test]

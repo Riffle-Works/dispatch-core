@@ -32,6 +32,30 @@ fn a_pull_reads_issues_into_canonical_values() {
 }
 
 #[test]
+fn a_teams_new_comments_are_read_page_by_page_with_their_issues() {
+    let page = |id: &str, more: bool| {
+        (
+            200,
+            format!(
+                r#"{{"data":{{"comments":{{"nodes":[{{"id":"{id}","body":"Hi","createdAt":"2026-07-06T00:00:00.000Z","user":{{"name":"Kim"}},"issue":{{"id":"u-1"}}}}],"pageInfo":{{"hasNextPage":{more},"endCursor":"c"}}}}}}}}"#
+            ),
+        )
+    };
+    let http = Canned::new([page("c-1", true), page("c-2", false)]);
+    let client = Linear::new(http, "k", "team-1");
+    let since = "2026-07-05T00:00:00.000Z";
+    let all = client.comments_since(since).unwrap().unwrap();
+    assert_eq!(
+        all.iter().map(|r| &*r.comment.id).collect::<Vec<_>>(),
+        ["c-1", "c-2"]
+    );
+    assert_eq!((&*all[0].issue, &*all[0].comment.author), ("u-1", "Kim"));
+    let sent = client.http.sent.borrow();
+    let body = sent[1].body.as_ref().unwrap();
+    assert!(body.contains(since) && body.contains("team-1"), "{body}");
+}
+
+#[test]
 fn an_update_sends_ids_for_names_and_a_rate_limit_is_its_own_error() {
     let states = r#"{"data":{"workflowStates":{"nodes":[{"id":"s-done","name":"Done"}]}}}"#;
     let updated = format!(r#"{{"data":{{"issueUpdate":{{"success":true,"issue":{NODE}}}}}}}"#);

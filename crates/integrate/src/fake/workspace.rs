@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::FakeTracker;
 use crate::linear::export::Initiative;
 use crate::merge::Values;
-use crate::tracker::{Comment, ErrorKind, Issue, Result, Tracker, TrackerError};
+use crate::tracker::{Comment, ErrorKind, Issue, Remark, Result, Tracker, TrackerError};
 use crate::workspace::{
     Container, ContainerKind, Counts, DocTarget, Document, TeamCount, Viewer, Workspace,
 };
@@ -94,6 +94,9 @@ impl Tracker for FakeAs<'_> {
     }
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
         self.acting(|f| f.comments(id))
+    }
+    fn comments_since(&self, since: &str) -> Result<Option<Vec<Remark>>> {
+        self.acting(|f| f.comments_since(since))
     }
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {
         self.acting(|f| f.add_comment(id, body))

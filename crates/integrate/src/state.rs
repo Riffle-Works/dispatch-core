@@ -54,6 +54,9 @@ pub struct SyncState {
     /// those were marked seen, never copied.
     #[serde(default)]
     pub comment_tasks: std::collections::BTreeSet<String>,
+    /// The newest comment time read, for a service that reads a team's
+    /// comments at once.
+    pub comments_cursor: Option<String>,
     /// Local comment keys that predate the link and are never posted.
     #[serde(default)]
     pub held_comments: std::collections::BTreeSet<String>,

@@ -10,19 +10,48 @@
 
 use std::collections::BTreeMap;
 
-use crate::engine::{Halt, Incoming, Local, Pass, Summary};
-use crate::tracker::Tracker;
+use crate::engine::{Halt, Incoming, Local, Pass, Summary, iso};
+use crate::tracker::{Comment, Tracker, TrackerError};
+
+type ByIssue = BTreeMap<String, Vec<Comment>>;
 
 impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
+    /// The team's comments since the last pass by issue, and the newest
+    /// one's time; no map from a service read issue by issue.
+    fn recent(&self) -> Result<(Option<ByIssue>, Option<String>), TrackerError> {
+        let since = self.state.comments_cursor.as_ref();
+        let since = since.or(self.state.bootstrapped.as_ref()).cloned();
+        let since = since.unwrap_or_else(|| iso(self.now_ms));
+        let Some(all) = self.tracker.comments_since(&since)? else {
+            return Ok((None, None));
+        };
+        let newest = all.iter().map(|r| r.created_at.clone()).max();
+        let mut by_issue = ByIssue::new();
+        for r in all {
+            by_issue.entry(r.issue).or_default().push(r.comment);
+        }
+        Ok((Some(by_issue), newest))
+    }
+
     /// Carry comments across: a remote comment not seen before becomes a
-    /// task comment; a task comment that came from nowhere is posted.
+    /// task comment; a task comment that came from nowhere is posted. A
+    /// service that can gives the team's new comments at once, so a pass
+    /// costs the same however many issues are linked.
     pub(crate) fn comments(&mut self, s: &mut Summary) -> Result<(), Halt> {
         let provider = self.tracker.provider().word();
+        let (mut recent, newest) = match self.recent() {
+            Ok(r) => r,
+            Err(e) => return self.failed(s, "comments", &e),
+        };
         for task in self.tasks(s)? {
             let Some(issue) = self.linked(&task).map(str::to_owned) else {
                 continue;
             };
-            let remote = match self.tracker.comments(&issue) {
+            let read = match &mut recent {
+                Some(by_issue) => Ok(by_issue.remove(&issue).unwrap_or_default()),
+                None => self.tracker.comments(&issue),
+            };
+            let remote = match read {
                 Ok(c) => c,
                 Err(e) => {
                     self.failed(s, &format!("comments of {issue}"), &e)?;
@@ -42,6 +71,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 }
                 continue;
             }
+            if remote.is_empty() && !self.mapping.push_comments {
+                continue;
+            }
             let posted: BTreeMap<&String, &String> =
                 self.state.comments.iter().map(|(r, l)| (l, r)).collect();
             let mut to_post = Vec::new();
@@ -54,9 +86,15 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     to_post.push(c.clone());
                 }
             }
+            // An import may have brought one over since the last pass.
+            let here = |id: &str| {
+                let external = format!("{provider}-comment:{id}");
+                let mut held = task.comments.iter().filter_map(|l| l.external.as_ref());
+                held.any(|e| *e == external)
+            };
             let fresh: Vec<_> = remote
                 .iter()
-                .filter(|c| !self.state.comments.contains_key(&c.id))
+                .filter(|c| !self.state.comments.contains_key(&c.id) && !here(&c.id))
                 .collect();
             for c in fresh {
                 let incoming = Incoming {
@@ -89,6 +127,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     Err(e) => self.failed(s, &format!("comment on {issue}"), &e)?,
                 }
             }
+        }
+        if newest.is_some() {
+            self.state.comments_cursor = newest;
         }
         Ok(())
     }
