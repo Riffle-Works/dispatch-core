@@ -32722,7 +32722,7 @@
                   "atMs"
                 ]
               },
-              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures; and agents' task requests, which are the\nOverseer's to answer (`overseer.answerRequest`).\n`overseer.answer` takes each `item`."
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls and the actions it asks for included; `gate.get` has\nan action whole), runs ready to merge, runs that failed,\nteammates' departures; and agents' task requests, which are the\nOverseer's to answer (`overseer.answerRequest`).\n`overseer.answer` takes each `item`."
             },
             "summary": {
               "type": "string",
