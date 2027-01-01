@@ -80,10 +80,12 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   `.end`. Each turn is a held terminal running `dispatch-core overseer-host
   <id>`, which drives the agent through the runner's adapters (the run
   host's driver, generalized) and reports through `overseer.hello`,
-  `.report`, `.finish`. A turn resumes the agent's session; past 150,000
-  tokens of context the next turn starts a fresh session from a recap of the
-  last 12 lines, and the grants made in that conversation end (a grant takes
-  an optional `conversation`; ending a conversation ends them too). Its own
+  `.report`, `.finish`. A turn resumes the agent's session; past three
+  quarters of the context window its agent reports (200,000 tokens when it has
+  not) the next turn starts a fresh session from a recap: the work still open,
+  what the person has not answered, and the latest lines whole. The grants made
+  in that conversation end (a grant takes an optional `conversation`; ending a
+  conversation ends them too); the person is told only when some did. Its own
   tool calls go to `overseer.decide`: the runner's policy as a manual-mode
   run, except an exact list of read tools and
   `overseer_act`, allowed outright. Tests: `tests/it/overseer/talk.rs`,
@@ -277,7 +279,7 @@ Overseer: only what waits on the person does.
 - **Today's Overseer is the reference**: `packages/server/src/orchestrator/`
   `overseer.ts`, `overseerTools.ts`, `overseerGrants.ts`, `overseerHold.ts`,
   `overseerPrompt.ts`, `overseerStore.ts` and the `overseers/` adapters. The
-  rollover at 150,000 tokens, the grants and the action gate all carry over.
+  rollover, the grants and the action gate all carry over.
 - **Step 1 depends on phase 4's adapters.** The Overseer is one more thing the
   runner can start, so it gets approvals, cost and resume for free.
 - **The lead has no extra reach.** It reads what every member's core reads and

@@ -20,9 +20,17 @@ const TEXT_CHARS: usize = 300;
 /// expects it there is told, whatever its instructions say.
 const TASKS_LEFT_OUT: &str = "`revs`, records and dates. A task with `about` in place of \
     `fields.body` shows only how its description starts. task_get has all of one task; \
-    `text` searches whole descriptions.";
+    `text` searches whole descriptions. A finished task has `writesCount`, how many paths it \
+    declared, in place of `writes`.";
 const RUNS_LEFT_OUT: &str = "What checks printed, the findings' reasons and fixes, the \
     worktree's path, usage and cost: run_outcome has all of one run.";
+const ATTENTION_LEFT_OUT: &str = "The titles of `reviews` with a key (`summary` has \
+    them), the rest of a long gate (gate_get), and of what a failed \
+    check printed, a long summary or a long line of what a run verified (run_outcome).";
+
+/// The statuses of finished work: what it wrote can no longer collide with
+/// anything, so its paths are only counted.
+const TASKS_OVER: &[&str] = &["landed", "dropped"];
 
 /// Task fields only a screen or the core's own rules read.
 const TASK_LEAVES_OUT: &[&str] = &[
@@ -96,6 +104,11 @@ fn short(v: &Value) -> Value {
         .map_or_else(|| v.clone(), |s| Value::from(cut(s, TEXT_CHARS)))
 }
 
+/// How many things `list` holds.
+fn count(list: &Value) -> Value {
+    json!(list.as_array().map_or(0, Vec::len))
+}
+
 /// How a task's description starts, past its first headings.
 fn about(body: &str, most: usize) -> String {
     let mut rest = body.trim();
@@ -125,6 +138,12 @@ fn task(t: &Value, share: usize) -> Value {
         })
         .map(|(name, v)| (name.clone(), short(v)))
         .collect();
+    let over = t["fields"]["status"].as_str().unwrap_or_default();
+    if TASKS_OVER.contains(&over)
+        && let Some(writes) = fields.remove("writes")
+    {
+        out.insert("writesCount".into(), count(&writes));
+    }
     // `body` is always the whole description; what is cut has another name.
     let body = t["fields"]["body"].as_str().unwrap_or_default();
     if body.chars().nth(share).is_some() {
@@ -253,8 +272,28 @@ pub fn outcome(mut answer: Value, run: &Value) -> Value {
     answer
 }
 
-/// `overseer.attention`'s answer with each failed check's output cut to
-/// what names the failure.
+/// `overseer.files`' answer with each folder said once: the same files, by
+/// the folder they are in.
+pub fn files(mut answer: Value) -> Value {
+    let Some(list) = answer["files"].as_array() else {
+        return answer;
+    };
+    let mut folders = Map::new();
+    for path in list.iter().filter_map(Value::as_str) {
+        let (folder, name) = path.rsplit_once('/').unwrap_or((".", path));
+        let held = folders.entry(folder).or_insert_with(|| json!([]));
+        if let Some(held) = held.as_array_mut() {
+            held.push(Value::from(name));
+        }
+    }
+    let count = list.len();
+    answer["files"] = Value::Object(folders);
+    answer["count"] = json!(count);
+    answer
+}
+
+/// `overseer.attention`'s answer with each run's outcome in brief, and a
+/// long gate to how it starts.
 pub fn attention(mut answer: Value) -> Value {
     let Some(items) = answer.get_mut("items").and_then(Value::as_array_mut) else {
         return answer;
@@ -265,7 +304,28 @@ pub fn attention(mut answer: Value) -> Value {
         }
     }
     let count = items.len();
+    let list = |answer: &mut Value, name: &str, each: &dyn Fn(&mut Map<String, Value>)| {
+        let held = answer.get_mut(name).and_then(Value::as_array_mut);
+        held.into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+            .for_each(each);
+    };
+    list(&mut answer, "gates", &|gate| {
+        if let Some(body) = gate.get_mut("body") {
+            *body = short(body);
+        }
+    });
+    // `summary` has a line for each, with its key, title and project.
+    list(&mut answer, "reviews", &|review| {
+        review.remove("why");
+        review.remove("projectName");
+        if review.get("key").is_some_and(Value::is_string) {
+            review.remove("title");
+        }
+    });
     answer["count"] = json!(count);
+    answer["leftOut"] = Value::from(ATTENTION_LEFT_OUT);
     answer
 }
 
@@ -387,12 +447,58 @@ mod tests {
     }
 
     #[test]
+    fn finished_work_counts_its_paths_and_unfinished_work_lists_them() {
+        let writes = json!(["a.rs", "b.rs", "c.rs"]);
+        for (status, over) in [("ready", false), ("landed", true), ("dropped", true)] {
+            let t = json!({ "id": "t-1", "fields": { "status": status, "writes": writes } });
+            let got = tasks(json!({ "tasks": [t] }));
+            let one = &got["tasks"][0];
+            assert_eq!(one["fields"]["writes"].is_null(), over, "{status}");
+            assert_eq!(one["writesCount"] == 3, over, "{status}");
+            assert!(got["leftOut"].as_str().unwrap().contains("writesCount"));
+        }
+    }
+
+    #[test]
+    fn files_are_all_there_under_their_folders() {
+        let got = files(json!({ "folder": "/p", "truncated": true,
+                                "files": ["README.md", "src/a.rs", "src/ui/b.rs", "src/c.rs"] }));
+        assert_eq!(
+            got,
+            json!({ "folder": "/p", "truncated": true, "count": 4,
+                "files": { ".": ["README.md"], "src": ["a.rs", "c.rs"], "src/ui": ["b.rs"] } })
+        );
+    }
+
+    #[test]
+    fn attention_cuts_long_gates_and_says_where_the_rest_is() {
+        let got = attention(json!({
+            "gates": [{ "id": "m-1", "body": "g".repeat(900) }, { "id": "m-2", "body": "Merge?" }],
+            "reviews": [{ "project": "p-1", "projectName": "app", "task": "t-1", "key": "APP-1",
+                          "title": "T", "why": "in review" },
+                        { "project": "p-1", "task": "t-2", "key": null, "title": "U" }],
+            "items": [{ "item": "m-1" }] }));
+        assert_eq!(
+            got["gates"][0]["body"].as_str().unwrap().chars().count(),
+            301
+        );
+        assert_eq!(got["gates"][1]["body"], "Merge?");
+        assert_eq!(
+            got["reviews"],
+            json!([{ "project": "p-1", "task": "t-1", "key": "APP-1" },
+                   { "project": "p-1", "task": "t-2", "key": null, "title": "U" }])
+        );
+        assert!(got["leftOut"].as_str().unwrap().contains("gate_get"));
+    }
+
+    #[test]
     fn an_answer_of_another_shape_passes_through() {
         let odd = json!({ "error": "x" });
         assert_eq!(tasks(odd.clone()), odd);
         assert_eq!(matching(odd.clone(), "x"), odd);
         assert_eq!(runs(odd.clone()), odd);
         assert_eq!(attention(odd.clone()), odd);
+        assert_eq!(files(odd.clone()), odd);
         assert_eq!(outcome(json!("x"), &Value::Null), json!("x"));
     }
 }

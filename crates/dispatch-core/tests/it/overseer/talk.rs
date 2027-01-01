@@ -107,7 +107,7 @@ fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
     );
     repo.call(
         "overseer.grant",
-        &json!({ "kind": "requeue", "minutes": 60, "conversation": id }),
+        &json!({ "kind": "dispatch", "minutes": 60, "conversation": id }),
     );
     repo.call("overseer.grant", &json!({ "kind": "split", "minutes": 60 }));
     let first = say(&repo, &id, "remember the login task");
@@ -115,10 +115,9 @@ fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
 
     let second = say(&repo, &id, "what was it?");
     let log = text(&second);
-    assert!(
-        log.contains("[notice] New context: the Overseer continues from a recap"),
-        "{log}"
-    );
+    let told = "[notice] The Overseer will ask you again before it starts a run.";
+    assert_eq!(log.matches("[notice]").count(), 1, "{log}");
+    assert!(log.contains(told), "{log}");
     let echoed = second["lines"]
         .as_array()
         .unwrap()
@@ -151,12 +150,48 @@ fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
     );
     let grants = repo.call("overseer.grants", &json!({}))["grants"].clone();
     assert!(
-        grants.get("requeue").is_none(),
+        grants.get("dispatch").is_none(),
         "the conversation's grant ended: {grants}"
     );
     assert!(
         grants.get("split").is_some(),
         "a standing grant stays: {grants}"
+    );
+    // It rolls over again, with no grants left to end.
+    let third = say(&repo, &id, "and then?");
+    assert_eq!(third["conversation"]["generation"], 3);
+    assert_eq!(text(&third).matches("[notice]").count(), 1, "said once");
+}
+
+#[test]
+fn a_rollover_with_no_grants_shows_nothing_and_goes_on_knowing_the_open_work() {
+    let repo = Repo::new("");
+    let make = json!({ "mcp": "overseer_create_task",
+        "arguments": { "project": "p", "title": "Login page" } });
+    let id = open(
+        &repo,
+        &json!({ "echoPrompt": true, "tokens": 160_000, "when": [
+            { "contains": "continues from an earlier session", "steps": [{ "say": "on it" }] },
+            { "contains": "please make it", "steps": [make, { "say": "made" }] },
+        ] }),
+    );
+    say(&repo, &id, "please make it");
+    let second = say(&repo, &id, "go on");
+    assert_eq!(second["conversation"]["generation"], 2, "{second}");
+    let log = text(&second);
+    assert!(!log.contains("[notice]"), "{log}");
+    let recap = &log[log.find("continues from an earlier").expect(&log)..];
+    assert!(
+        recap.contains("not finished") && recap.contains("Login page (task t-"),
+        "{recap}"
+    );
+    assert!(recap.contains("): ready"), "{recap}");
+    let logged = repo.session.log();
+    assert!(
+        logged.contains(&format!(
+            "overseer {id}: session 2 starts from a recap: 160000"
+        )),
+        "the log keeps a record: {logged}"
     );
 }
 

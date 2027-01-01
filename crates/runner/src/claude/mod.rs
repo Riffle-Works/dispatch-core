@@ -269,6 +269,23 @@ fn context_tokens(usage: &Value) -> Option<u64> {
     )
 }
 
+/// The context window of the conversation's own model, from a `result`'s
+/// `modelUsage`. It lists the models of subagents and side calls too; the
+/// conversation's is the one that read the most.
+fn context_window(usage: &Value) -> Option<u64> {
+    let read = |m: &Value| -> u64 {
+        [
+            "inputTokens",
+            "cacheReadInputTokens",
+            "cacheCreationInputTokens",
+        ]
+        .iter()
+        .filter_map(|k| m[*k].as_u64())
+        .sum()
+    };
+    usage.as_object()?.values().max_by_key(|m| read(m))?["contextWindow"].as_u64()
+}
+
 /// An assistant message: its text and tool calls as entries, and, from the
 /// main conversation's own calls (not a subagent's), the context size.
 fn assistant(msg: &Value) -> Vec<Out> {
@@ -294,6 +311,7 @@ fn assistant(msg: &Value) -> Vec<Out> {
             cost_usd: None,
             turns: None,
             tokens: Some(tokens),
+            window: None,
         });
     }
     out
@@ -321,6 +339,7 @@ fn result(msg: &Value) -> Vec<Out> {
             .and_then(|n| u32::try_from(n).ok()),
         // The context size came with each call's own message.
         tokens: None,
+        window: context_window(&msg["modelUsage"]),
     });
     out.push(Out::Done {
         ok,

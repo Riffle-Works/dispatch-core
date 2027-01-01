@@ -17,7 +17,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::store::{self, Conversation, Line, TalkState};
-use super::{consent, talk, wake};
+use super::{consent, rollover, talk, threads, wake};
 
 /// What `overseer.changed` carries.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -214,28 +214,36 @@ pub fn set_waiting(w: &mut Write<'_>, id: &str, gate: Option<&str>) -> Result<()
     save(w, &mut c)
 }
 
-/// Roll a conversation over to a fresh agent session: the grants made in it
-/// end, and both sides are told.
+/// Roll a conversation over to a fresh agent session. It is routine, so
+/// it goes in the core's log; the person is told only of grants that ended
+/// with the old session, and what will be asked about again.
 fn roll_over(w: &mut Write<'_>, c: &mut Conversation) -> Result<(), RpcError> {
-    w.conn().execute(
-        "DELETE FROM overseer_grants WHERE conversation = ?1",
-        [&c.id],
-    )?;
     let mut spec = store::spec(w.conn(), &c.id)?;
-    spec.approved.clear();
+    let approved = std::mem::take(&mut spec.approved);
     store::save_spec(w.conn(), &c.id, &spec)?;
+    let again = rollover::end_grants(w.conn(), c, &approved)?;
     c.generation += 1;
+    crate::server::log(&format!(
+        "overseer {}: session {} starts from a recap: {} tokens of context reached the limit \
+         of {} (window {}); asks again: {}",
+        c.id,
+        c.generation,
+        c.context_tokens,
+        rollover::limit(c.context_window),
+        c.context_window
+            .map_or_else(|| "not reported".to_owned(), |t| t.to_string()),
+        if again.is_empty() {
+            "nothing".to_owned()
+        } else {
+            again.join(", ")
+        },
+    ));
     c.agent_session = None;
     c.context_tokens = 0;
-    say(
-        w,
-        &c.id,
-        None,
-        "notice",
-        "New context: the Overseer continues from a recap of recent lines; grants made \
-         in this conversation before now have ended.",
-        true,
-    )
+    if let Some(text) = rollover::notice(&again) {
+        say(w, &c.id, None, "notice", &text, true)?;
+    }
+    Ok(())
 }
 
 /// Say once in the conversation that the Overseer is past its spend cap.
@@ -244,6 +252,17 @@ pub fn warn_past_cap(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<()
         say(w, id, Some(&key), "notice", &why, true)?;
     }
     Ok(())
+}
+
+/// What a turn tells its agent that is read before the turn's write, since
+/// reading it reads boards.
+struct Told {
+    /// What a fresh session is told it is ([`role_of`]).
+    role: String,
+    /// The person's lines, links spelled out ([`spelled`]).
+    spelled: BTreeMap<u64, String>,
+    /// What is still open, for a session that starts from a recap.
+    open: String,
 }
 
 /// Make the conversation ready for a turn, inside one write: `false` when
@@ -258,8 +277,7 @@ fn prepare(
     id: &str,
     cap: Option<f64>,
     woken: bool,
-    role: &str,
-    spelled: &BTreeMap<u64, String>,
+    told: &Told,
 ) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if c.state.busy() || c.state == TalkState::Ended {
@@ -275,11 +293,13 @@ fn prepare(
     if pending.iter().all(|l| l.role == super::brief::ROLE) {
         return Ok(false);
     }
-    let rollover = talk::rolls_over(c.context_tokens);
-    let recap = rollover.then(|| talk::recap(&store::lines(w.conn(), id).unwrap_or_default()));
-    if rollover {
+    let recap = if rollover::due(&c) {
+        let recap = rollover::recap(&store::lines(w.conn(), id)?, &told.open);
         roll_over(w, &mut c)?;
-    }
+        Some(recap)
+    } else {
+        None
+    };
     let fresh = c.agent_session.is_none();
     let projects = if fresh {
         let known = super::projects::known(w.conn(), &live.homes)?;
@@ -291,7 +311,7 @@ fn prepare(
             .collect();
         let mut brief = super::projects::brief(&mine);
         brief.push_str("\n\n");
-        brief.push_str(role);
+        brief.push_str(&told.role);
         brief
     } else {
         String::new()
@@ -306,7 +326,7 @@ fn prepare(
     );
     let woken = woken && spec.asked.is_none();
     for l in &mut pending {
-        if let Some(text) = spelled.get(&l.n) {
+        if let Some(text) = told.spelled.get(&l.n) {
             l.text.clone_from(text);
         }
     }
@@ -338,7 +358,7 @@ fn spelled(kernel: &Kernel, id: &str) -> Result<BTreeMap<u64, String>, RpcError>
 fn role_of(kernel: &Kernel, id: &str) -> Result<String, RpcError> {
     let c = kernel.read(|conn| store::find(conn, id))?;
     // Only a fresh session hears it: one that rolls over, or has none yet.
-    if c.agent_session.is_some() && !talk::rolls_over(c.context_tokens) {
+    if c.agent_session.is_some() && !rollover::due(&c) {
         return Ok(String::new());
     }
     let project = match c.scope.workspace() {
@@ -403,9 +423,12 @@ impl Live {
 
     fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
-        let role = role_of(kernel, id)?;
-        let spelled = spelled(kernel, id)?;
-        if !kernel.write(|w| prepare(w, self, id, cap, woken, &role, &spelled))? {
+        let told = Told {
+            role: role_of(kernel, id)?,
+            spelled: spelled(kernel, id)?,
+            open: threads::at_rollover(kernel, id)?,
+        };
+        if !kernel.write(|w| prepare(w, self, id, cap, woken, &told))? {
             return kernel.read(|c| store::find(c, id));
         }
         if let Some(c) = self.hand_to_warm(kernel, id)? {

@@ -321,6 +321,7 @@ impl Codex {
                 cost_usd: None,
                 turns: None,
                 tokens: params["tokenUsage"]["last"]["inputTokens"].as_u64(),
+                window: params["tokenUsage"]["modelContextWindow"].as_u64(),
             }],
             "turn/completed" => {
                 self.turns += 1;
@@ -331,6 +332,7 @@ impl Codex {
                         cost_usd: None,
                         turns: Some(self.turns),
                         tokens: None,
+                        window: None,
                     },
                     Out::Done {
                         ok,
@@ -551,14 +553,15 @@ mod tests {
     fn the_context_is_the_last_calls_input_not_the_threads_total() {
         let mut c = Codex::new(start());
         let out = c.on_line(
-            r#"{"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{"total":{"totalTokens":400000,"inputTokens":390000,"cachedInputTokens":300000,"outputTokens":10000,"reasoningOutputTokens":0},"last":{"totalTokens":9100,"inputTokens":9000,"cachedInputTokens":8000,"outputTokens":100,"reasoningOutputTokens":0}}}}"#,
+            r#"{"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{"total":{"totalTokens":400000,"inputTokens":390000,"cachedInputTokens":300000,"outputTokens":10000,"reasoningOutputTokens":0},"last":{"totalTokens":9100,"inputTokens":9000,"cachedInputTokens":8000,"outputTokens":100,"reasoningOutputTokens":0},"modelContextWindow":272000}}}"#,
         );
         assert_eq!(
             out,
             vec![Out::Usage {
                 cost_usd: None,
                 turns: None,
-                tokens: Some(9000)
+                tokens: Some(9000),
+                window: Some(272_000)
             }]
         );
     }

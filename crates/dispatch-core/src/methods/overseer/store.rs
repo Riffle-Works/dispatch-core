@@ -50,6 +50,12 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "overseer/0017-line-replies",
         sql: "ALTER TABLE overseer_lines ADD COLUMN replies TEXT;",
     },
+    // A rollover was once told to the person every time; it is routine.
+    Migration {
+        id: "overseer/0018-no-rollover-notices",
+        sql: "DELETE FROM overseer_lines WHERE role = 'notice'
+              AND text LIKE 'New context: the Overseer continues from a recap of recent lines;%';",
+    },
 ];
 
 /// Where a conversation is.
@@ -100,6 +106,10 @@ pub struct Conversation {
     pub waiting_on: Option<String>,
     /// How large the agent's context was at its last report.
     pub context_tokens: u64,
+    /// How large its model's context window is, as the agent reported it;
+    /// absent until it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
     /// Dollars spent by finished turns.
     pub spent_usd: f64,
     /// Dollars the running turn has spent so far.
@@ -155,6 +165,7 @@ impl Conversation {
             session: None,
             waiting_on: None,
             context_tokens: 0,
+            context_window: None,
             spent_usd: 0.0,
             turn_usd: 0.0,
             turns: 0,
@@ -467,6 +478,13 @@ pub fn bind_session(conn: &Connection, session: &str, conversation: &str) -> Res
     Ok(())
 }
 
+/// The sessions that ran `conversation`'s turns.
+pub fn sessions_of(conn: &Connection, conversation: &str) -> Result<Vec<String>, RpcError> {
+    let mut stmt = conn.prepare("SELECT session FROM overseer_sessions WHERE conversation = ?1")?;
+    let rows = stmt.query_map([conversation], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// The conversation a session ran a turn of.
 pub fn conversation_of(conn: &Connection, session: &str) -> Result<Option<String>, RpcError> {
     Ok(conn
@@ -500,6 +518,31 @@ pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> 
 mod tests {
     use super::super::scope::Scope;
     use super::*;
+
+    #[test]
+    fn old_rollover_notices_leave_the_chat_and_other_lines_stay() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE overseer_grants (kind TEXT);")
+            .unwrap();
+        let clears = |m: &&Migration| m.id == "overseer/0018-no-rollover-notices";
+        for m in MIGRATIONS.iter().filter(|m| !clears(m)) {
+            conn.execute_batch(m.sql).unwrap();
+        }
+        let old = "New context: the Overseer continues from a recap of recent lines; grants \
+                   made in this conversation before now have ended.";
+        for (role, text) in [
+            ("user", old),
+            ("notice", old),
+            ("notice", "This conversation goes on."),
+        ] {
+            add_line_with(&conn, "o-1", None, role, text, true, None).unwrap();
+        }
+        let clear = MIGRATIONS.iter().find(clears).unwrap();
+        conn.execute_batch(clear.sql).unwrap();
+        let left = lines(&conn, "o-1").unwrap();
+        let roles: Vec<_> = left.iter().map(|l| (l.n, l.role.as_str())).collect();
+        assert_eq!(roles, [(1, "user"), (3, "notice")]);
+    }
 
     #[test]
     fn a_conversation_stored_before_scopes_reads_as_its_project_or_main() {

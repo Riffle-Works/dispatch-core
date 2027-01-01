@@ -229,30 +229,63 @@ impl Outcome {
     }
 }
 
-/// A report ([`Outcome::text`]) with each failed check's output cut to what
-/// names the failure ([`crate::verify::brief`]), still between its fences.
-/// Everything else in it stays as it was.
+/// How much of the agent's summary a brief report keeps.
+const BRIEF_SUMMARY: usize = 1000;
+/// How much of one verified thing's line it keeps.
+const BRIEF_LINE: usize = 300;
+
+/// `text` cut to `most` characters, and how many were left out.
+fn start(text: &str, most: usize) -> (String, usize) {
+    let kept: String = text.chars().take(most).collect();
+    let rest = text.chars().count() - kept.chars().count();
+    (kept, rest)
+}
+
+/// A report ([`Outcome::text`]) for a list: each failed check's output cut
+/// to what names the failure ([`crate::verify::brief`]), a long summary and
+/// each long line of what was verified to how they start, saying so. What
+/// was fenced still is; the rest stays as it was.
 pub fn brief(report: &str) -> String {
     let mut out = Vec::new();
     let mut lines = report.split('\n');
     while let Some(line) = lines.next() {
-        out.push(line.to_owned());
         // Only a fence starts a line so: what it holds is escaped.
-        if !(line.starts_with("~~~~~~~~") && line.contains(OUTPUT_LABEL)) {
+        if !line.starts_with("~~~~~~~~") {
+            let (kept, rest) = start(line, BRIEF_LINE);
+            out.push(if line.starts_with("- [") && rest > 0 {
+                format!("{kept}… ({rest} more characters)")
+            } else {
+                line.to_owned()
+            });
             continue;
         }
-        let mut printed = Vec::new();
+        out.push(line.to_owned());
+        let mut held = Vec::new();
         let mut end = None;
         for inside in lines.by_ref() {
             if inside == line {
                 end = Some(inside);
                 break;
             }
-            printed.push(inside);
+            held.push(inside);
         }
-        match end {
-            Some(end) => out.extend([crate::verify::brief(&printed.join("\n")), end.to_owned()]),
-            None => out.extend(printed.into_iter().map(str::to_owned)),
+        let held = held.join("\n");
+        let Some(end) = end else {
+            out.push(held);
+            break;
+        };
+        if line.contains(OUTPUT_LABEL) {
+            out.extend([crate::verify::brief(&held), end.to_owned()]);
+        } else if line.contains(SUMMARY_LABEL) {
+            let (kept, rest) = start(&held, BRIEF_SUMMARY);
+            out.extend([kept, end.to_owned()]);
+            if rest > 0 {
+                out.push(format!(
+                    "({rest} more characters of the summary are left out)"
+                ));
+            }
+        } else {
+            out.extend([held, end.to_owned()]);
         }
     }
     out.join("\n")

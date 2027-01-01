@@ -1,6 +1,6 @@
-//! Deciding what a turn of an Overseer conversation says to its agent:
-//! whether the conversation rolls over to a fresh session, the recap it
-//! continues from, and the Overseer's instructions. Values in, values out.
+//! Deciding what a turn of an Overseer conversation says to its agent, the
+//! Overseer's instructions first on a fresh session (`rollover` has the
+//! recap one continues from). Values in, values out.
 
 use super::store::{Conversation, Line, TalkState};
 
@@ -31,47 +31,6 @@ pub fn outcome(c: &Conversation, lines: &[Line], n: u64) -> Option<Outcome> {
         return Some(Outcome::Over(reply));
     }
     None
-}
-
-/// Past this many tokens of context, the next turn starts a fresh agent
-/// session from a recap (today's Overseer does the same).
-pub const ROLLOVER_TOKENS: u64 = 150_000;
-/// How many recent lines a recap carries, and how much of each.
-const RECAP_LINES: usize = 12;
-const RECAP_LINE_CHARS: usize = 600;
-
-/// Whether a conversation whose agent last reported `context_tokens` rolls
-/// over before its next turn.
-pub fn rolls_over(context_tokens: u64) -> bool {
-    context_tokens >= ROLLOVER_TOKENS
-}
-
-/// What a fresh session starts from: the conversation's latest lines
-/// between the person and the Overseer, as data.
-pub fn recap(lines: &[Line]) -> String {
-    let said: Vec<&Line> = lines
-        .iter()
-        .filter(|l| l.role == "user" || l.role == "assistant")
-        .collect();
-    let recent = &said[said.len().saturating_sub(RECAP_LINES)..];
-    let mut out = vec![
-        "This conversation continues from an earlier session whose context filled up. \
-         Its most recent lines:"
-            .to_owned(),
-    ];
-    for l in recent {
-        let who = if l.role == "user" { "Person" } else { "You" };
-        let text = if l.text.chars().count() <= RECAP_LINE_CHARS {
-            l.text.clone()
-        } else {
-            format!(
-                "{}…",
-                l.text.chars().take(RECAP_LINE_CHARS).collect::<String>()
-            )
-        };
-        out.push(format!("{who}: {text}"));
-    }
-    out.join("\n")
 }
 
 /// How a run reports back to the Overseer.
@@ -275,7 +234,7 @@ pub const WOKEN: &str = "[Dispatch] Nobody has spoken since these came in. Call 
 
 /// A person's line as the agent reads it: their words, then what they
 /// attached, by path.
-fn said_with_files(l: &Line) -> String {
+pub(super) fn said_with_files(l: &Line) -> String {
     let files = super::attach::mention(&l.attachments);
     match (l.text.is_empty(), files.is_empty()) {
         (_, true) => l.text.clone(),
@@ -412,35 +371,6 @@ mod tests {
             instructions().contains("attached"),
             "it is told it may read them"
         );
-    }
-
-    #[test]
-    fn a_conversation_rolls_over_once_its_context_is_full() {
-        assert!(!rolls_over(ROLLOVER_TOKENS - 1));
-        assert!(rolls_over(ROLLOVER_TOKENS));
-    }
-
-    #[test]
-    fn a_recap_keeps_the_latest_lines_between_the_two_and_shortens_long_ones() {
-        let mut lines: Vec<Line> = (0..20)
-            .map(|n| {
-                line(
-                    n,
-                    if n % 2 == 0 { "user" } else { "assistant" },
-                    &format!("l{n}"),
-                )
-            })
-            .collect();
-        lines.push(line(21, "tool", "overseer.stuck"));
-        lines.push(line(22, "user", &"x".repeat(700)));
-        let text = recap(&lines);
-        assert!(!text.contains("l8\n") && !text.contains(": l8"), "{text}");
-        assert!(
-            text.contains("You: l9") && text.contains("Person: l18"),
-            "{text}"
-        );
-        assert!(!text.contains("overseer.stuck"), "tool lines are left out");
-        assert!(text.contains(&format!("Person: {}…", "x".repeat(600))));
     }
 
     #[test]

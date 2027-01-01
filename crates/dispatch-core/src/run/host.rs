@@ -167,12 +167,18 @@ impl Host {
                 cost_usd,
                 turns,
                 tokens,
+                window,
             } => {
                 let cost_usd = cost_usd.map(|total| {
                     self.cost_now = total;
                     (total - self.cost_before).max(0.0)
                 });
-                self.report(&json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens }))?
+                let mut used = json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens });
+                // Only a conversation rolls over by it.
+                if window.is_some() && self.methods.report == OVERSEER.report {
+                    used["contextWindow"] = json!(window);
+                }
+                self.report(&used)?
             }
             Out::Send(line) => {
                 let _ = writer.send(Msg::Write(line));

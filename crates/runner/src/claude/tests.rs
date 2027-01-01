@@ -28,7 +28,8 @@ fn a_result_reports_cost_turns_and_the_session() {
     assert!(out.contains(&Out::Usage {
         cost_usd: Some(0.25),
         turns: Some(4),
-        tokens: None
+        tokens: None,
+        window: None
     }));
     assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
     let summed = parse(
@@ -38,13 +39,32 @@ fn a_result_reports_cost_turns_and_the_session() {
         summed.contains(&Out::Usage {
             cost_usd: None,
             turns: None,
-            tokens: None
+            tokens: None,
+            window: None
         }),
         "a turn's summed usage is not its context: {summed:?}"
     );
     let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
     assert!(
         matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))
+    );
+}
+
+#[test]
+fn a_result_reports_the_window_of_the_model_that_read_the_most() {
+    let out = parse(
+        r#"{"type":"result","subtype":"success","modelUsage":{
+            "helper":{"inputTokens":900,"cacheReadInputTokens":0,"contextWindow":200000},
+            "main":{"inputTokens":2,"cacheReadInputTokens":90000,"cacheCreationInputTokens":5,"contextWindow":1000000}}}"#,
+    );
+    assert!(
+        out.contains(&Out::Usage {
+            cost_usd: None,
+            turns: None,
+            tokens: None,
+            window: Some(1_000_000)
+        }),
+        "{out:?}"
     );
 }
 
@@ -79,7 +99,8 @@ fn the_context_is_the_last_main_call_input_not_its_output_or_a_subagents() {
         vec![Out::Usage {
             cost_usd: None,
             turns: None,
-            tokens: Some(123)
+            tokens: Some(123),
+            window: None
         }]
     );
     assert_eq!(call(r#""toolu_1""#, usage), Vec::new(), "a subagent's own");

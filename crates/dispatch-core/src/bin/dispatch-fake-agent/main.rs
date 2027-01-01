@@ -15,7 +15,7 @@
 //! picks the steps), `cost`, `turns`, `calls` (each model call's context
 //! size, in order: each is reported as that call's own usage, and a
 //! Claude `result` carries their sum, as the real CLIs do), `tokens` (one
-//! call of that size), `echoPrompt` (say the prompt first), `fail`,
+//! call of that size), `window` (its model's context window), `echoPrompt` (say the prompt first), `fail`,
 //! `startDelayMs` (Claude Code says nothing at all for that long),
 //! `exitDelayMs` (Claude Code takes that long to exit after its last turn, as
 //! the real one does while it shuts its servers down), `record`

@@ -333,5 +333,9 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
     if summed > 0 {
         result["usage"] = json!({ "input_tokens": summed });
     }
+    if let Some(window) = script["window"].as_u64() {
+        result["modelUsage"] =
+            json!({ "fake": { "inputTokens": summed, "contextWindow": window } });
+    }
     emit(&result);
 }

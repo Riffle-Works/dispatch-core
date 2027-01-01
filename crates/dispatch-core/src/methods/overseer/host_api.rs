@@ -77,6 +77,8 @@ struct ReportParams {
     cost_usd: Option<f64>,
     /// How large the agent's context is: its latest model call's input.
     tokens: Option<u64>,
+    /// How large its model's context window is.
+    context_window: Option<u64>,
     /// The reply being written now, so far (the Overseer's own hosts only).
     typing: Option<String>,
 }
@@ -209,6 +211,9 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
         }
         if let Some(v) = p.tokens {
             c.context_tokens = v;
+        }
+        if p.context_window.is_some() {
+            c.context_window = p.context_window;
         }
         store::save(w.conn(), &c)?;
         warn_past_cap(w, &c.id, cap)?;

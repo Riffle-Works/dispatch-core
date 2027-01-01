@@ -3967,7 +3967,7 @@ Calls `overseer.projects`. Add --json for the raw result.
 ## `dispatch-core overseer report`
 
 ```text
-Usage: dispatch-core overseer report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--tokens <integer>] [--typing <string>]
+Usage: dispatch-core overseer report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--tokens <integer>] [--context-window <integer>] [--typing <string>]
 
 Report what the Overseer's agent said and spent.
 
@@ -3978,6 +3978,7 @@ Inputs:
   --agent-session  optional. The agent's own session or thread id.
   --cost-usd       optional. This turn's totals so far, as the agent reported them.
   --tokens         optional. How large the agent's context is: its latest model call's input.
+  --context-window optional. How large its model's context window is.
   --typing         optional. The reply being written now, so far (the Overseer's own hosts only).
 
 Calls `overseer.report`. Add --json for the raw result.

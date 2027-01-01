@@ -204,7 +204,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | Feature | Today (where) | New | Where in the new system, or why dropped |
 | --- | --- | --- | --- |
 | Overseer conversation, in-process | `orchestrator/overseer.ts`, `overseers/` | **changed** | An agent CLI in a held terminal: `overseer.open/say/conversation/end` (P12 step 1). Awaits a live check |
-| Rollover past 150,000 tokens | `overseer.ts` | **kept** | P12 step 1 |
+| Rollover past 150,000 tokens | `overseer.ts` | **changed** | At three quarters of the window the agent reports (200,000 when it has not); the person hears of it only when grants ended |
 | Autonomy cautious / balanced / trusting; "allow for this conversation" | `overseerGrants.ts`, `AutonomySlider.tsx` | **changed** | Grants per kind of action with an end time; an action outside them asks (P12 step 6) |
 | Read tools: ready/blocked tasks, runs, approvals, questions, merge queue, ledger | `overseerTools.ts` | **changed** | `overseer_stuck`, `_collisions`, `_attention`, `_status`, `_reports` plus task/doc/memory reads |
 | Action tools: create/update task, dispatch, approve/deny run, queue/dequeue merge, create plan, message run, send as you, show page, cancel/discard run | `overseerTools.ts` | **changed** | `overseer_create_task`, `_create_plan`, `_dispatch`, `_answer` (approve/deny a gate, merge or retry a run, decide a departure), and `overseer_act` (requeue, reassign, split), `overseer_answer_request` (an agent's task request: create it, point to the task that covers it, or decline). Update task, dequeue, message run, send as you, show page, cancel/discard are not back. See decisions |

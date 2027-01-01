@@ -101,7 +101,8 @@ pub fn run(script: &Value) {
                         "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
                     emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
                         "threadId": thread, "turnId": "turn-1", "tokenUsage": {
-                        "total": { "totalTokens": total }, "last": last } } }));
+                        "total": { "totalTokens": total }, "last": last,
+                        "modelContextWindow": script["window"] } } }));
                 }
                 let failed = review.is_none() && script["fail"].is_string();
                 let turn = if failed {

@@ -10,11 +10,13 @@ pub enum Out {
     /// The agent's own session or thread id, to resume it later.
     Session(String),
     /// What the agent reports it has used: cost and turns in total for
-    /// this phase, tokens as the context's size at its latest model call.
+    /// this phase, tokens as the context's size at its latest model call,
+    /// and the size of its model's context window.
     Usage {
         cost_usd: Option<f64>,
         turns: Option<u32>,
         tokens: Option<u64>,
+        window: Option<u64>,
     },
     /// The agent asks to run a tool (Codex): answer with the adapter's
     /// `answer`, keyed by `id`.

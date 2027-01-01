@@ -34559,6 +34559,15 @@
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
             },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
+            },
             "spentUsd": {
               "type": "number",
               "format": "double",
@@ -34898,6 +34907,15 @@
                   "format": "uint64",
                   "minimum": 0,
                   "description": "How large the agent's context was at its last report."
+                },
+                "contextWindow": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
                 },
                 "spentUsd": {
                   "type": "number",
@@ -35632,6 +35650,15 @@
                   "contextTokens": {
                     "description": "How large the agent's context was at its last report.",
                     "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "contextWindow": {
+                    "description": "How large its model's context window is, as the agent reported it;\nabsent until it has.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
                     "format": "uint64",
                     "minimum": 0
                   },
@@ -37148,6 +37175,15 @@
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
             },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
+            },
             "spentUsd": {
               "type": "number",
               "format": "double",
@@ -37547,6 +37583,15 @@
               "format": "uint64",
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
+            },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
             },
             "spentUsd": {
               "type": "number",
@@ -37961,6 +38006,15 @@
                   "format": "uint64",
                   "minimum": 0,
                   "description": "How large the agent's context was at its last report."
+                },
+                "contextWindow": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
                 },
                 "spentUsd": {
                   "type": "number",
@@ -39109,6 +39163,15 @@
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
             },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
+            },
             "spentUsd": {
               "type": "number",
               "format": "double",
@@ -39501,6 +39564,19 @@
             "format": "uint64",
             "minimum": 0,
             "description": "How large the agent's context is: its latest model call's input."
+          }
+        },
+        {
+          "name": "contextWindow",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How large its model's context window is."
           }
         },
         {
@@ -40072,6 +40148,15 @@
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
             },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
+            },
             "spentUsd": {
               "type": "number",
               "format": "double",
@@ -40508,6 +40593,15 @@
               "format": "uint64",
               "minimum": 0,
               "description": "How large the agent's context was at its last report."
+            },
+            "contextWindow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
             },
             "spentUsd": {
               "type": "number",
@@ -86024,6 +86118,15 @@
                 "format": "uint64",
                 "minimum": 0,
                 "description": "How large the agent's context was at its last report."
+              },
+              "contextWindow": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0,
+                "description": "How large its model's context window is, as the agent reported it;\nabsent until it has."
               },
               "spentUsd": {
                 "type": "number",

@@ -23,13 +23,20 @@ pub(crate) fn list() -> Vec<Tool> {
     vec![
         method_tool("overseer_projects", "overseer.projects"),
         method_tool("overseer_add_project", "overseer.addProject"),
-        method_tool("overseer_files", "overseer.files"),
+        briefed(
+            method_tool("overseer_files", "overseer.files"),
+            "`files` has each folder once, with the names of the `count` files in it. \
+             `truncated` says more matched than are here: pass `under` to see them.",
+            brief::files,
+        ),
         method_tool("overseer_stuck", "overseer.stuck"),
         method_tool("overseer_collisions", "overseer.collisions"),
         briefed(
             method_tool("overseer_attention", "overseer.attention"),
             "All `count` items are here. What a failed check printed is cut to the lines that \
-             name the failure and its last ones; `run_outcome` has all that was kept.",
+             name the failure and its last ones, and a long summary to how it starts; \
+             `run_outcome` has all that was kept. A long gate shows how it starts; `gate_get` \
+             has all of it.",
             brief::attention,
         ),
         method_tool("overseer_status", "overseer.status"),
