@@ -319,6 +319,7 @@ impl Runner {
             keep: false,
             parent: None,
             outlive: false,
+            conversation: None,
         };
         let t = self
             .terminals

@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LineRefs {
-    /// A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's
-    /// report of a session.
+    /// A flag's kind (`gate`, `failed`, `pr`, ...), `session` for care's
+    /// report of a session, or `command` for a command that ended.
     pub kind: String,
-    /// What `overseer.answer` takes for it, for a flag.
+    /// What `overseer.answer` takes for it, for a flag; a command's terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21,7 +21,8 @@ pub struct LineRefs {
     pub run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// For care's report: `stalled`, `blocked` or `finished`.
+    /// For care's report: `stalled`, `blocked` or `finished`. For a command:
+    /// `exited`, `closed`, `lost` or `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
     /// For a gate: its type, such as `tool-approval`.

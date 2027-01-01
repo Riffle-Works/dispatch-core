@@ -119,8 +119,9 @@ fn claude(args: &str) -> [String; 3] {
     [shell, "-lc".into(), format!("exec claude {args}")]
 }
 
-/// The PATH here, and where Claude Code's own installer and Homebrew put it.
-fn path_var() -> String {
+/// The PATH here, and where Claude Code's own installer and Homebrew put
+/// programs: the app may have started the core without the person's PATH.
+pub fn path_var() -> String {
     let path = std::env::var("PATH").unwrap_or_default();
     let home = std::env::home_dir().unwrap_or_default();
     format!(
@@ -234,6 +235,7 @@ fn go_on(m: &Arc<Imports>, ctx: &Ctx<'_>, p: &ContinueParams) -> Result<Continue
         keep: false,
         parent: None,
         outlive: false,
+        conversation: None,
     };
     let t = m.terminals.run(
         ctx.kernel,

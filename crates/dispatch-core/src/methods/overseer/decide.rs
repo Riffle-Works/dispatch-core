@@ -36,6 +36,8 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_projects",
     "mcp__dispatch__overseer_files",
     "mcp__dispatch__overseer_stuck",
+    "mcp__dispatch__overseer_commands",
+    "mcp__dispatch__overseer_command_output",
     "mcp__dispatch__overseer_collisions",
     "mcp__dispatch__overseer_attention",
     "mcp__dispatch__overseer_status",

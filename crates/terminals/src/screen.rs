@@ -148,6 +148,36 @@ impl Screen {
         }
     }
 
+    /// Every line kept, oldest first, as text. A line the terminal's width
+    /// broke is whole again.
+    pub fn unwrapped(&mut self) -> String {
+        let (cols, rows) = self.size();
+        let screen = self.parser.screen_mut();
+        screen.set_scrollback(usize::MAX);
+        let mut offset = screen.scrollback();
+        let mut out = String::new();
+        loop {
+            screen.set_scrollback(offset);
+            let take = match offset {
+                0 => usize::from(rows),
+                above => above.min(usize::from(rows)),
+            };
+            for (n, line) in (0..rows).zip(screen.rows(0, cols)).take(take) {
+                if screen.row_wrapped(n) {
+                    out.push_str(&line);
+                } else {
+                    out.push_str(line.trim_end());
+                    out.push('\n');
+                }
+            }
+            if offset == 0 {
+                out.truncate(out.trim_end().len());
+                return out;
+            }
+            offset -= take;
+        }
+    }
+
     /// Bytes that redraw this screen in a viewer's terminal from any state:
     /// clear, then contents, cursor and input modes.
     pub fn paint(&self) -> Vec<u8> {
@@ -177,6 +207,21 @@ mod tests {
         assert_eq!(text.screen, ["line 5", "line 6", ""]);
         assert_eq!(text.cursor, (2, 0));
         assert_eq!(screen.text(1).history, ["line 4"]);
+    }
+
+    #[test]
+    fn unwrapped_text_is_every_line_kept_whole_and_plain() {
+        let mut screen = Screen::new(10, 3);
+        let long = "https://me:tok@host/a/b/c";
+        screen.feed(format!("first\r\n\x1b[31m{long}\x1b[0m\r\n").as_bytes());
+        for n in 1..=7 {
+            screen.feed(format!("line {n}\r\n").as_bytes());
+        }
+        assert_eq!(
+            screen.unwrapped(),
+            format!("first\n{long}\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7")
+        );
+        assert_eq!(Screen::new(10, 3).unwrapped(), "");
     }
 
     #[test]

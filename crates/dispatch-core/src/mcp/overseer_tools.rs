@@ -25,6 +25,8 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_add_project", "overseer.addProject"),
         method_tool("overseer_files", "overseer.files"),
         method_tool("overseer_stuck", "overseer.stuck"),
+        method_tool("overseer_commands", "overseer.commands"),
+        method_tool("overseer_command_output", "overseer.commandOutput"),
         method_tool("overseer_collisions", "overseer.collisions"),
         briefed(
             method_tool("overseer_attention", "overseer.attention"),

@@ -23,6 +23,8 @@ mod care;
 mod care_api;
 mod chain;
 mod clean_api;
+mod command;
+mod command_api;
 mod consent;
 mod cost;
 mod decide;
@@ -403,6 +405,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     request_api::register(table, board);
     edit_api::register(table, board);
     clean_api::register(table, board);
+    command_api::register(table, live);
     add_api::register(table, board);
     answer::register(table);
     policy_api::register(table, board);

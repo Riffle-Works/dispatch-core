@@ -209,6 +209,7 @@ pub struct Line {
     /// `user` (the person), `assistant` (the Overseer), `tool`, `error`,
     /// `system`, `notice` (Dispatch telling both of them something),
     /// `report` (what care saw of a session, which the agent gets as data),
+    /// `command` (how a command its person ran from here ended, as data),
     /// or `brief` (the morning brief: `refs.brief` holds it as data).
     pub role: String,
     pub text: String,

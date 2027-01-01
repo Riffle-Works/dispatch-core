@@ -18,6 +18,8 @@ mod resume;
 mod tests;
 mod transcript;
 
+pub(super) use resume::path_var;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
