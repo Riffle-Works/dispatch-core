@@ -107,7 +107,8 @@ pub fn start(
     let project = crate::start::project(runner, kernel, &p.project)?;
     let repo = Path::new(&project.path);
     let base = crate::worktree::base_branch(repo)?;
-    let upstream = crate::upstream::check(repo, &base).or_else(|| against_origin(repo, &base));
+    let upstream =
+        crate::upstream::check_tracked(repo, &base).or_else(|| against_origin(repo, &base));
     base_pushed(&base, upstream.as_ref()).map_err(|why| {
         RpcError::conflict(format!("not started on `{machine}`: {why}")).hint(format!(
             "Push it first (`git push -u origin {base}`), then start again."

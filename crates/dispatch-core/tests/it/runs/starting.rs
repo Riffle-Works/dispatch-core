@@ -95,6 +95,33 @@ fn a_run_fetches_its_base_upstream_and_starts_from_it_when_local_is_behind() {
     assert_eq!(up["behind"], 1, "{up:#}");
 }
 
+/// A checkout that tracks nothing goes stale as easily: its run starts from
+/// `origin`'s branch of the same name.
+#[test]
+fn a_base_that_tracks_nothing_is_compared_with_origins_own() {
+    let repo = Repo::new("");
+    let other = repo.session.home.path().join("other");
+    git(
+        repo.session.home.path(),
+        &[
+            "clone",
+            "-q",
+            repo.origin.to_str().unwrap(),
+            other.to_str().unwrap(),
+        ],
+    );
+    std::fs::write(other.join("ONE.md"), "new\n").unwrap();
+    git(&other, &["add", "-A"]);
+    git(&other, &["commit", "-q", "-m", "elsewhere"]);
+    git(&other, &["push", "-q", "origin", "main"]);
+    let task = repo.task("Fresh", &["x.txt"]);
+    let id = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
+    let run = repo.run(&id);
+    assert_eq!(run["worktree"]["upstream"]["behind"], 1, "{run:#}");
+    let wt = std::path::PathBuf::from(run["worktree"]["path"].as_str().unwrap());
+    assert!(wt.join("ONE.md").exists(), "cut from origin/main");
+}
+
 /// `context` given at dispatch reaches the agent's opening prompt, trimmed,
 /// and is kept on the run as the person's; one past 20,000 characters, or
 /// one marked as the Overseer's over a socket, is refused.
