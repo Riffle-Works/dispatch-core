@@ -36,6 +36,7 @@ fn write(root: &Path, file: &str, text: &str) {
 
 /// `project.scripts` for `root`, added as a project, by its name.
 fn scripts(root: &Path) -> Vec<Value> {
+    let root = &root.canonical().unwrap();
     let k = kernel();
     let added = k
         .call(

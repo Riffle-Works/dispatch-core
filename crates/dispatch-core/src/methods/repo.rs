@@ -342,7 +342,8 @@ mod tests {
         .unwrap();
         std::fs::create_dir_all(root.join(".moon")).unwrap();
         std::fs::write(root.join(".moon/workspace.yml"), "projects: ['apps/web']").unwrap();
-        let web = root.join("apps/web").to_string_lossy().into_owned();
+        let web = root.join("apps").join("web");
+        let web = web.to_string_lossy().into_owned();
         let got = members(&root, &[("p-1".into(), web.clone())]);
         let names: Vec<_> = got.iter().map(|m| m.subdir.as_str()).collect();
         assert_eq!(
