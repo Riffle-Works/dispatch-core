@@ -453,7 +453,8 @@ fn open_to_phones(table: &mut MethodTable) {
 /// crates declare: read, search and save the team docs and memory of the
 /// project its folder is in (a run's edit to an accepted doc, or its lesson,
 /// becomes a proposal). `Board::project` keeps it to that project and the
-/// shelves keep personal entries from it. Deciding a proposal needs a
+/// shelves keep personal entries from it, from any session but an
+/// Overseer's (`memory::place`). Deciding a proposal needs a
 /// person; everything else, the Overseer's cross-project reads included,
 /// stays with the operator.
 fn open_to_runs(table: &mut MethodTable) {

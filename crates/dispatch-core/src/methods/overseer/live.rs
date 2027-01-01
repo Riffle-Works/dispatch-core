@@ -292,6 +292,10 @@ fn prepare(
         let mut brief = super::projects::brief(&mine);
         brief.push_str("\n\n");
         brief.push_str(role);
+        if let Some(said) = crate::methods::memory::remembered(w.conn(), c.scope.own_project())? {
+            brief.push_str("\n\n");
+            brief.push_str(&said);
+        }
         brief
     } else {
         String::new()

@@ -463,6 +463,15 @@ splits, edits a task (with the revs it read, so a stale edit is refused, not
 applied), messages a run's agent, and sends mail or channel messages as its
 person, always labelled as sent by the person's Overseer.
 
+**What the person asks it to remember.** An Overseer's session, unlike a run's
+or a gateway's, reaches its person's personal memory: what applies everywhere,
+and what is kept for its own project (Main's, whichever project it names). It
+saves without a gate, and only words the core finds in the person's own lines
+of that conversation, in a turn that answers them; nothing it read elsewhere
+can be saved as theirs. Every new conversation, and one going on from a recap,
+starts with what is remembered, the pinned first, leaving out what an agent
+wrote and no person checked.
+
 **Flagging the person down.** Whatever waits on a person (a gate or question
 blocking a run, a run ready to merge, a run that failed, a teammate's device
 to decide on) reaches their Overseer conversation once, in fixed words that

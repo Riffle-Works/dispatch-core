@@ -64,6 +64,7 @@ mod request_store;
 pub mod role;
 mod route;
 mod route_pick;
+pub(crate) mod said;
 pub(crate) mod scope;
 mod scope_role;
 pub(crate) mod skills;

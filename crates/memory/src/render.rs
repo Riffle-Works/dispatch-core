@@ -117,3 +117,33 @@ pub fn section(ranked: &[Ranked<'_>], ctx: &Context, tools: bool, index_tokens: 
         omitted,
     }
 }
+
+const REMEMBERED_HEADER: &str = "## What your person asked you to remember\nIt holds in every reply, for as long as it is listed. Open one with memory_read(\"#…\").";
+
+/// What a new Overseer conversation is told its person asked to remember:
+/// `ranked` entries, best first, each with the start of its body, until the
+/// byte budget runs out. None when there are none.
+pub fn remembered(ranked: &[Ranked<'_>], index_tokens: usize) -> Option<String> {
+    if ranked.is_empty() {
+        return None;
+    }
+    let more = |n: usize| format!("\n({n} more not shown; memory_search finds them)");
+    let budget = (index_tokens * 3).saturating_sub(more(ranked.len()).len());
+    let mut out = REMEMBERED_HEADER.to_owned();
+    for (i, r) in ranked.iter().enumerate() {
+        let e = r.entry;
+        let mut line = format!("\n- {} ({})", inline(&e.title), e.handle);
+        let body = inline(&e.body);
+        if !body.is_empty() {
+            let start = cut(&body, 300);
+            let rest = if start.len() < body.len() { "…" } else { "" };
+            let _ = write!(line, ": {start}{rest}");
+        }
+        if out.len() + line.len() > budget {
+            out.push_str(&more(ranked.len() - i));
+            break;
+        }
+        out.push_str(&line);
+    }
+    Some(out)
+}

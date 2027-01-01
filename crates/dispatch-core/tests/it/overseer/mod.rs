@@ -15,6 +15,7 @@ mod person;
 mod policy;
 mod quiet;
 mod reach;
+mod remember;
 mod requests;
 mod restart;
 mod routing;
