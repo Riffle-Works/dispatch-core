@@ -11,7 +11,7 @@ use kernel::methods::{Ctx, Tier};
 use kernel::rpc::RpcError;
 use memory::{Entry, Scope};
 
-use crate::methods::caller::{Reach, is_session, outside};
+use crate::methods::caller::{is_session, outside};
 use crate::methods::overseer::role;
 use crate::methods::overseer::store::Conversation;
 use crate::methods::project::Project;

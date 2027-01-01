@@ -2834,7 +2834,7 @@ Usage: dispatch-core memory get <entry> [--project <string>]
 Read one memory entry by `#handle` or id.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   <entry>          required. Its id or `#handle`.
 
 Calls `memory.get`. Add --json for the raw result.
@@ -2863,7 +2863,7 @@ Usage: dispatch-core memory list [--project <string>] [--scope <string>] [--all]
 List memory entries, active ones unless --all.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
   --all            optional. Include retired and expired entries.
 
@@ -2907,8 +2907,10 @@ Save a lesson.
 
 A person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.
 
+The Overseer saves what its person asks it to remember, with scope `personal`: `title` and `body` repeat their own words.
+
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   --scope          optional. `team` (the default) travels with the project; `personal` stays on this machine.
   --kind           required. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.
   <title>          required. 
@@ -2932,7 +2934,7 @@ Usage: dispatch-core memory search <query> [--project <string>] [--scope <string
 Find memory by words; every word must appear.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   <query>          required. 
   --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
   --kind           optional. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.

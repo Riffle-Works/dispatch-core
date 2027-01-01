@@ -214,7 +214,7 @@ fn only_the_persons_own_words_are_remembered_and_only_when_they_speak() {
         let t = repo.call("overseer.conversation", &json!({ "conversation": id }));
         text(&t).contains("only when your person asks")
     });
-    assert!(mine(&repo).is_empty());
+    assert_eq!(mine(&repo), [] as [Value; 0]);
 }
 
 #[test]

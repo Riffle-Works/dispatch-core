@@ -25386,9 +25386,13 @@
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its id, name or folder. The operator may leave it out, and so may the\nOverseer, for personal entries kept for every project (a project's\nOverseer then has its own project); everyone else names it."
           }
         },
         {
@@ -25661,9 +25665,13 @@
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its id, name or folder. The operator may leave it out, and so may the\nOverseer, for personal entries kept for every project (a project's\nOverseer then has its own project); everyone else names it."
           }
         },
         {
@@ -26154,15 +26162,19 @@
     {
       "name": "memory.save",
       "summary": "Save a lesson.",
-      "description": "Save a lesson.\n\nA person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.",
+      "description": "Save a lesson.\n\nA person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.\n\nThe Overseer saves what its person asks it to remember, with scope `personal`: `title` and `body` repeat their own words.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its id, name or folder. The operator may leave it out, and so may the\nOverseer, for personal entries kept for every project (a project's\nOverseer then has its own project); everyone else names it."
           }
         },
         {
@@ -26524,9 +26536,13 @@
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its id, name or folder. The operator may leave it out, and so may the\nOverseer, for personal entries kept for every project (a project's\nOverseer then has its own project); everyone else names it."
           }
         },
         {
