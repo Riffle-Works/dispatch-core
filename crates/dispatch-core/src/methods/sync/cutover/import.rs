@@ -3,6 +3,7 @@
 //! task. With a ticket it waits its turn, reports each phase, and stops at
 //! a cancel.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use integrate::containers::{ContainerSummary, Containers};
@@ -11,6 +12,7 @@ use integrate::watch::Watch;
 use integrate::workspace::Workspace;
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
+use serde_json::Value;
 
 use super::Imported;
 use super::apply::saved;
@@ -98,8 +100,9 @@ pub fn import(
             let planned = plan::plan(&export, &have(board, ctx, project, elsewhere.clone())?);
             remember_people(ctx, linked, &planned)?;
             enter(ticket, Phase::Saving, Some(planned.steps.len()));
+            let edited = edited_here(board, project, linked)?;
             out.applied = saved(board, ctx, project, &planned, ticket);
-            account(board, project, linked, &planned)?;
+            account(board, project, linked, &planned, &edited)?;
             out.counts = planned.counts;
             out.skipped = planned.skipped;
             out.documents = planned.documents;
@@ -158,25 +161,66 @@ pub fn import(
     Ok(out)
 }
 
-/// Tell the sync the tasks this import made are Linear's, not edits made
-/// here, so pairing takes Linear's side and notes no conflict.
+/// The tasks someone edited here since the sync last accounted for them,
+/// read before the import writes anything of its own.
+fn edited_here(
+    board: &Board,
+    project: &Project,
+    linked: &Linked,
+) -> Result<BTreeSet<String>, RpcError> {
+    let pushed = &linked.state.pushed;
+    board.read_replica(project, |log| {
+        let tasks = &log.state().tasks;
+        Ok(pushed
+            .iter()
+            .filter(|(id, seen)| {
+                let updated = tasks.get(*id).and_then(|t| t.fields.get("updated"));
+                updated.is_some_and(|u| u.value.as_str() != Some(seen.as_str()))
+            })
+            .map(|(id, _)| id.clone())
+            .collect())
+    })
+}
+
+/// The tasks a step writes: its own, and those its relations name, since
+/// the board keeps a relation on both of its ends.
+fn written(step: &Step) -> Vec<&str> {
+    let (id, fields) = match step {
+        Step::Create { id, .. } | Step::Link { id, .. } | Step::Comment { id, .. } => (id, None),
+        Step::Set { id, fields } => (id, Some(fields)),
+        _ => return Vec::new(),
+    };
+    let named = ["relatedTo", "blockedBy", "duplicateOf", "parent"]
+        .into_iter()
+        .filter_map(|relation| fields?.get(relation))
+        .flat_map(|value| match value {
+            Value::Array(ids) => ids.iter().collect(),
+            one => vec![one],
+        })
+        .filter_map(Value::as_str);
+    std::iter::once(id.as_str()).chain(named).collect()
+}
+
+/// Tell the sync that what this import wrote is Linear's, not an edit made
+/// here, so pairing takes Linear's side and notes no conflict. A task
+/// someone had already edited (`edited`) stays theirs to settle.
 fn account(
     board: &Board,
     project: &Project,
     linked: &mut Linked,
     planned: &Plan,
+    edited: &BTreeSet<String>,
 ) -> Result<(), RpcError> {
     let updated = board.read_replica(project, |log| {
         let tasks = &log.state().tasks;
         Ok(planned
             .steps
             .iter()
-            .filter_map(|step| match step {
-                Step::Create { id, .. } => {
-                    let updated = &tasks.get(id)?.fields.get("updated")?.value;
-                    Some((id.clone(), updated.as_str()?.to_owned()))
-                }
-                _ => None,
+            .flat_map(written)
+            .filter(|id| !edited.contains(*id))
+            .filter_map(|id| {
+                let updated = &tasks.get(id)?.fields.get("updated")?.value;
+                Some((id.to_owned(), updated.as_str()?.to_owned()))
             })
             .collect::<Vec<_>>())
     })?;
