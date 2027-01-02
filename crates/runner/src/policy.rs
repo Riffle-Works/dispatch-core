@@ -34,6 +34,8 @@ pub struct Call<'a> {
     pub worktree: &'a Path,
     /// The scratchpad folder Claude Code named for the session, if it did.
     pub scratchpad: Option<&'a Path>,
+    /// Claude Code's config folder, whose memory no run writes.
+    pub claude_config: Option<&'a Path>,
     /// Tools a person approved for the rest of the run.
     pub approved: &'a [String],
     pub rung: u8,
@@ -245,6 +247,7 @@ mod tests {
             mode: Mode::Manual,
             worktree: Path::new("/w/r-1"),
             scratchpad: None,
+            claude_config: None,
             approved: &[],
             rung: 1,
         }

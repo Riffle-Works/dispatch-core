@@ -5,6 +5,7 @@ mod approvals;
 mod aside;
 mod aside_same_run;
 mod asking;
+mod claude_memory;
 mod connectors;
 mod diff;
 mod elsewhere;

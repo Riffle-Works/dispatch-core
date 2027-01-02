@@ -196,6 +196,7 @@ mod tests {
                 mode: Mode::Manual,
                 worktree: Path::new("/w/r-1"),
                 scratchpad: None,
+                claude_config: None,
                 approved: &[],
                 rung: 1,
             },
@@ -293,6 +294,7 @@ mod tests {
             mode: Mode::Manual,
             worktree: Path::new("/w/r-1"),
             scratchpad: None,
+            claude_config: None,
             approved: &[],
             rung: 1,
         };

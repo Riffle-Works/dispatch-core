@@ -309,3 +309,28 @@ fn a_pattern_that_matches_no_file_never_stops_an_agents_command() {
     assert_eq!(settings["env"]["CLAUDE_ENV_FILE"], "/core/mcp/t1.sh");
     assert!(SHELL_ENV.contains("ZSH_VERSION") && SHELL_ENV.contains("no_nomatch"));
 }
+
+#[test]
+fn a_runs_agent_keeps_no_memory_of_its_own() {
+    // Saving one is a write outside the worktree, at the end of its work.
+    for review in [false, true] {
+        let a = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Auto,
+            resume: None,
+            model: None,
+            review,
+            overseer: false,
+            plugins: &[],
+            effort: None,
+            servers: None,
+            shell_env: None,
+        });
+        let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
+        let settings: Value = serde_json::from_str(settings).unwrap();
+        assert_eq!(settings["autoMemoryEnabled"], false);
+        // It wins over the setting, so a person's own `0` is overridden too.
+        assert_eq!(settings["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1");
+    }
+}
