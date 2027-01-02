@@ -155,6 +155,50 @@ fn list(conn: &Connection, only_queued: bool) -> Result<Vec<Action>, RpcError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// What an action of a conversation made, in its project.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct MadeIn {
+    pub project: String,
+    pub tasks: Vec<String>,
+    pub runs: Vec<String>,
+}
+
+/// What a conversation's actions came to.
+#[derive(Debug)]
+pub(super) struct Acts {
+    /// What those taken made, oldest first.
+    pub made: Vec<MadeIn>,
+    /// Those waiting on the person.
+    pub queued: Vec<Action>,
+}
+
+/// What `conversation`'s actions made, and those still waiting.
+pub(super) fn made_in(conn: &Connection, conversation: &str) -> Result<Acts, RpcError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM overseer_actions WHERE conversation = ?1 ORDER BY n"
+    ))?;
+    let all: Vec<(Action, String)> = stmt
+        .query_map([conversation], |r| Ok((row(r)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut acts = Acts {
+        made: Vec::new(),
+        queued: Vec::new(),
+    };
+    for (action, params) in all {
+        if action.queued {
+            acts.queued.push(action);
+        } else if !(action.tasks.is_empty() && action.runs.is_empty()) {
+            let project = serde_json::from_str::<ActParams>(&params).map(|p| p.project);
+            acts.made.push(MadeIn {
+                project: project.unwrap_or_default(),
+                tasks: action.tasks,
+                runs: action.runs,
+            });
+        }
+    }
+    Ok(acts)
+}
+
 fn params_of(conn: &Connection, id: &str) -> Result<(ActParams, Option<String>), RpcError> {
     let (raw, conversation): (String, Option<String>) = conn.query_row(
         "SELECT params, conversation FROM overseer_actions WHERE id = ?1",

@@ -99,68 +99,6 @@ fn a_question_keeps_the_answers_it_suggests_off_its_words() {
 }
 
 #[test]
-fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
-    let repo = Repo::new("");
-    let id = open(
-        &repo,
-        &json!({ "echoPrompt": true, "tokens": 160_000, "work": [{ "say": "noted" }] }),
-    );
-    repo.call(
-        "overseer.grant",
-        &json!({ "kind": "requeue", "minutes": 60, "conversation": id }),
-    );
-    repo.call("overseer.grant", &json!({ "kind": "split", "minutes": 60 }));
-    let first = say(&repo, &id, "remember the login task");
-    assert_eq!(first["conversation"]["contextTokens"], 160_000);
-
-    let second = say(&repo, &id, "what was it?");
-    let log = text(&second);
-    assert!(
-        log.contains("[notice] New context: the Overseer continues from a recap"),
-        "{log}"
-    );
-    let echoed = second["lines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .rev()
-        .find(|l| l["text"].as_str().unwrap().starts_with("prompt:"))
-        .unwrap()["text"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(
-        echoed.contains("You are this machine's Dispatch Overseer"),
-        "{echoed}"
-    );
-    assert!(
-        echoed.contains("Person: remember the login task"),
-        "{echoed}"
-    );
-    assert!(echoed.contains("You: noted"), "{echoed}");
-    assert!(
-        echoed.ends_with("Your person now says:\nwhat was it?"),
-        "{echoed}"
-    );
-    assert_eq!(second["conversation"]["generation"], 2);
-    let first_session = first["conversation"]["agentSession"].as_str().unwrap();
-    assert_ne!(
-        second["conversation"]["agentSession"].as_str().unwrap(),
-        first_session,
-        "a fresh agent session"
-    );
-    let grants = repo.call("overseer.grants", &json!({}))["grants"].clone();
-    assert!(
-        grants.get("requeue").is_none(),
-        "the conversation's grant ended: {grants}"
-    );
-    assert!(
-        grants.get("split").is_some(),
-        "a standing grant stays: {grants}"
-    );
-}
-
-#[test]
 fn only_the_overseers_session_reads_across_projects() {
     let repo = Repo::new("");
     let task = repo.task("Fix the login", &[]);

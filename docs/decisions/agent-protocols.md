@@ -91,6 +91,49 @@ run against a real model proves nothing a fake does not.
    keeps it until the prompt comes. Anything not read whole still asks,
    and so does Codex, where a yes lifts the sandbox.
 
+## Compaction
+
+2027-01-01. Checked by running Claude Code 2.1.357 (stream-json, Haiku 5.5) and
+codex-cli 0.180.0 (`app-server`, gpt-6-luna) on throwaway conversations.
+
+**Claude Code**
+
+- Six automatic compactions in a row, one manual one and a `--resume` after it
+  all kept the same session id. Messages from before stay in the transcript
+  file.
+- The host sees `system/status` `{status: "compacting"}`, then
+  `{compact_result: "success" | "failed", compact_error}`, then
+  `system/compact_boundary` with `compact_metadata` (`trigger`, `pre_tokens`,
+  `post_tokens`). One a hook blocked says `failed` with `skipped: …`.
+- What a `PreCompact` hook prints shapes the summary. A `SessionStart` hook with
+  matcher `compact` adds `additionalContext`, which the model sees and which a
+  resume keeps. It runs before `compact_boundary`.
+- Each hook's text is capped at 10,000 characters: 9,000 arrived whole, 40,000
+  as a 2,000-character preview. Four hooks of 9,500 each all arrived whole, in
+  no fixed order.
+- A session that is gone answers `result` `error_during_execution` with the
+  reason in `errors`.
+
+**Codex**
+
+- It compacts on its own and keeps the thread. A `contextCompaction` item starts
+  and completes, inside the turn that needed it. `thread/compact/start` does it
+  as a turn of its own.
+- `thread/inject_items` between turns is heard by the next one, without the
+  experimental API. `turn/steer` sent when a turn's own compaction completed
+  was not heard by that turn's answer. So Dispatch compacts first, then injects.
+- The summary is opaque (its text is not in the rollout file), so whether
+  `compact_prompt` shapes it could not be seen.
+- A compaction that fails fails its turn: `Error running remote compact task`.
+  A missing thread refuses `thread/resume`: `no rollout found for thread id`.
+- `codex exec --sandbox read-only` still runs shell commands that read. With
+  `shell_tool`, `unified_exec` and `code_mode_host` off it refused them, but
+  some tools stay offered. So a summary is taken from `--json` events and thrown
+  away at the first tool item.
+- Hooks passed in `config.hooks` do run, and would inject like Claude Code's, but
+  only with `bypass_hook_trust`, which also runs every hook the person has not
+  approved. Dispatch does not use it.
+
 ## What needs a live check by Wyat (costs money)
 
 - **One real Claude Code run and one real Codex run through the runner**, on

@@ -112,29 +112,6 @@ fn main_remembers_a_preference_and_every_new_overseer_hears_it() {
 }
 
 #[test]
-fn a_summarized_conversation_hears_it_again() {
-    let repo = Repo::new("");
-    repo.call(
-        "memory.save",
-        &json!({ "project": "p", "scope": "personal", "kind": "preference", "title": SHORT }),
-    );
-    let id = open(
-        &repo,
-        &json!({ "echoPrompt": true, "tokens": 160_000, "work": [{ "say": "ok" }] }),
-    );
-    say(&repo, &id, "hello");
-    let t = say(&repo, &id, "and now?");
-    assert_eq!(t["conversation"]["generation"], 2, "{t}");
-    let log = text(&t);
-    // The recap quotes the first prompt, so only a line of its own counts.
-    let last = log.rsplit("[assistant] prompt:").next().unwrap();
-    assert!(
-        last.contains("continues from an earlier session") && last.contains(SHORT),
-        "{last}"
-    );
-}
-
-#[test]
 fn main_reads_and_replaces_what_it_remembers_without_a_project() {
     let repo = Repo::new("");
     let old = repo.call(

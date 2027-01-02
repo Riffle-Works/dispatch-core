@@ -28,7 +28,8 @@ fn a_result_reports_cost_turns_and_the_session() {
     assert!(out.contains(&Out::Usage {
         cost_usd: Some(0.25),
         turns: Some(4),
-        tokens: None
+        tokens: None,
+        window: None
     }));
     assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
     let summed = parse(
@@ -38,13 +39,32 @@ fn a_result_reports_cost_turns_and_the_session() {
         summed.contains(&Out::Usage {
             cost_usd: None,
             turns: None,
-            tokens: None
+            tokens: None,
+            window: None
         }),
         "a turn's summed usage is not its context: {summed:?}"
     );
     let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
     assert!(
         matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))
+    );
+}
+
+#[test]
+fn a_result_reports_the_window_of_the_model_that_read_the_most() {
+    let out = parse(
+        r#"{"type":"result","subtype":"success","modelUsage":{
+            "helper":{"inputTokens":900,"cacheReadInputTokens":0,"contextWindow":200000},
+            "main":{"inputTokens":2,"cacheReadInputTokens":90000,"cacheCreationInputTokens":5,"contextWindow":1000000}}}"#,
+    );
+    assert!(
+        out.contains(&Out::Usage {
+            cost_usd: None,
+            turns: None,
+            tokens: None,
+            window: Some(1_000_000)
+        }),
+        "{out:?}"
     );
 }
 
@@ -79,7 +99,8 @@ fn the_context_is_the_last_main_call_input_not_its_output_or_a_subagents() {
         vec![Out::Usage {
             cost_usd: None,
             turns: None,
-            tokens: Some(123)
+            tokens: Some(123),
+            window: None
         }]
     );
     assert_eq!(call(r#""toolu_1""#, usage), Vec::new(), "a subagent's own");
@@ -343,4 +364,77 @@ fn a_runs_agent_keeps_no_memory_of_its_own() {
         // It wins over the setting, so a person's own `0` is overridden too.
         assert_eq!(settings["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1");
     }
+}
+
+#[test]
+fn a_compaction_and_one_that_failed_are_told_apart_from_one_not_needed() {
+    let done = r#"{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"auto","pre_tokens":58064}}"#;
+    let compacted = Out::Compacted {
+        thread: None,
+        turn: None,
+    };
+    assert_eq!(parse(done), vec![compacted]);
+    let status = |error: &str| {
+        parse(
+            &json!({ "type": "system", "subtype": "status", "status": null,
+            "compact_result": "failed", "compact_error": error })
+            .to_string(),
+        )
+    };
+    assert_eq!(
+        status("API Error: 500"),
+        vec![Out::CompactFailed("API Error: 500".into())]
+    );
+    for fine in ["skipped: nothing to compact", "too_few_groups", "aborted"] {
+        assert_eq!(status(fine), vec![], "{fine}: the session goes on");
+    }
+    let working = r#"{"type":"system","subtype":"status","status":"compacting"}"#;
+    assert_eq!(parse(working), vec![]);
+}
+
+#[test]
+fn a_session_that_is_gone_says_so() {
+    let out = parse(
+        r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: 0"]}"#,
+    );
+    assert!(
+        matches!(out.last(), Some(Out::Done { ok: false, error: Some(e), .. })
+            if e == "No conversation found with session ID: 0"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn only_an_overseer_is_told_what_dispatch_keeps_after_a_compaction() {
+    let hooks = |overseer: bool| {
+        let argv = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Manual,
+            resume: None,
+            model: None,
+            effort: None,
+            review: false,
+            overseer,
+            plugins: &[],
+            servers: None,
+            shell_env: None,
+        });
+        let at = argv.iter().position(|a| a == "--settings").unwrap();
+        serde_json::from_str::<Value>(&argv[at + 1]).unwrap()["hooks"].clone()
+    };
+    let told = hooks(true);
+    assert!(told["PreToolUse"].is_array(), "the policy's hook stays");
+    assert_eq!(
+        told["PreCompact"][0]["hooks"][0]["command"],
+        "'/bin/dc' overseer-hook compacting"
+    );
+    let start = &told["SessionStart"][0];
+    assert_eq!(start["matcher"], "compact", "never on a resume");
+    assert_eq!(start["hooks"].as_array().unwrap().len(), STATE_PARTS);
+    assert_eq!(
+        start["hooks"][1]["command"],
+        "'/bin/dc' overseer-hook compacted 2"
+    );
+    assert!(hooks(false).get("SessionStart").is_none(), "not a run");
 }

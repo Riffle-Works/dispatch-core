@@ -167,12 +167,18 @@ impl Host {
                 cost_usd,
                 turns,
                 tokens,
+                window,
             } => {
                 let cost_usd = cost_usd.map(|total| {
                     self.cost_now = total;
                     (total - self.cost_before).max(0.0)
                 });
-                self.report(&json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens }))?
+                let mut used = json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens });
+                // Only a conversation is compacted by it.
+                if window.is_some() && self.methods.report == OVERSEER.report {
+                    used["contextWindow"] = json!(window);
+                }
+                self.report(&used)?
             }
             Out::Send(line) => {
                 let _ = writer.send(Msg::Write(line));
@@ -182,6 +188,18 @@ impl Host {
                 Self::ask(id, tool, input, writer.clone());
                 None
             }
+            // A run has nothing of its own to be told again.
+            Out::Compacted { .. } | Out::CompactFailed(_) | Out::Unheard
+                if self.methods.report != OVERSEER.report =>
+            {
+                None
+            }
+            Out::Compacted { thread, turn } => self.compacted(thread, turn.as_deref(), writer)?,
+            Out::CompactFailed(why) => {
+                println!("[compact] failed: {why}");
+                self.report(&json!({ "compactFailed": why }))?
+            }
+            Out::Unheard => self.report(&json!({ "unheard": true }))?,
             Out::Done { ok, result, error } => {
                 if self.resumed && stray(ok, result.as_deref(), self.worked, self.ended) {
                     self.ended = true;
@@ -200,6 +218,30 @@ impl Host {
             return Ok(Some(false));
         }
         Ok(None)
+    }
+
+    /// The Overseer's agent compacted its context. Claude Code's hooks have
+    /// told it what Dispatch keeps; a Codex `thread` is told here.
+    fn compacted(
+        &mut self,
+        thread: Option<String>,
+        turn: Option<&str>,
+        writer: &mpsc::Sender<Msg>,
+    ) -> Result<Option<String>, RpcError> {
+        println!("[compact] the agent goes on from a summary");
+        if let Some(thread) = thread {
+            let state = self.link.call("overseer.compacted", &json!({}))?;
+            if let Some(text) = state["text"].as_str() {
+                let line = runner::codex::Codex::restate(&thread, turn, text);
+                let _ = writer.send(Msg::Write(line));
+            }
+        }
+        self.report(&json!({ "compacted": true }))
+    }
+
+    /// Count `usd` spent before the agent started as part of its first turn.
+    pub fn spent_before(&mut self, usd: f64) {
+        self.cost_before = -usd;
     }
 
     /// Add to the reply being written (`None` starts a new one), reporting

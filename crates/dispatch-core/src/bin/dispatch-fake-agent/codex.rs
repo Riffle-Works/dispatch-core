@@ -28,6 +28,40 @@ fn ask(
     false
 }
 
+/// Answer `codex exec --json` once: each of `summary`'s items.
+pub fn summarize(script: &Value) {
+    for item in script["summary"].as_array().into_iter().flatten() {
+        emit(&json!({ "type": "item.completed", "item": item }));
+    }
+}
+
+/// Each model call's usage. `total` grows over the thread; `last` is each
+/// call alone.
+fn usage(script: &Value, thread: &str) {
+    let mut calls = super::calls(script);
+    if calls.is_empty() {
+        calls.push(1000);
+    }
+    let mut total = 0;
+    for tokens in calls {
+        total += tokens + 50;
+        let last = json!({ "inputTokens": tokens, "cachedInputTokens": tokens / 2,
+            "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
+        emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
+            "threadId": thread, "turnId": "turn-1", "tokenUsage": {
+            "total": { "totalTokens": total }, "last": last,
+            "modelContextWindow": script["window"] } } }));
+    }
+}
+
+/// The thread's context was compacted in `turn`.
+fn compacted(turn: &str) {
+    emit(
+        &json!({ "method": "item/completed", "params": { "turnId": turn,
+        "item": { "type": "contextCompaction", "id": "c1" } } }),
+    );
+}
+
 pub fn run(script: &Value) {
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
@@ -37,12 +71,29 @@ pub fn run(script: &Value) {
         let id = msg["id"].clone();
         match msg["method"].as_str() {
             Some("initialize") => emit(&json!({ "id": id, "result": { "userAgent": "fake" } })),
+            Some("thread/resume") if script["lostSession"] == true => {
+                emit(&json!({ "id": id, "error": { "code": -32600,
+                    "message": "no rollout found for thread id 01a2" } }));
+            }
             Some("thread/start" | "thread/resume") => {
                 super::record(script, &msg["params"]["config"]);
                 if let Some(t) = msg["params"]["threadId"].as_str() {
                     t.clone_into(&mut thread);
                 }
                 emit(&json!({ "id": id, "result": { "thread": { "id": thread } } }));
+            }
+            Some("thread/compact/start") => {
+                emit(&json!({ "id": id, "result": {} }));
+                compacted("turn-0");
+                emit(
+                    &json!({ "method": "turn/completed", "params": { "threadId": thread,
+                    "turn": { "id": "turn-0", "status": "completed" } } }),
+                );
+            }
+            Some("thread/inject_items") => {
+                emit(&json!({ "id": id, "result": {} }));
+                let text = msg["params"]["items"][0]["content"][0]["text"].as_str();
+                super::heard(script, "inject", text.unwrap_or_default());
             }
             Some("turn/start") => {
                 emit(&json!({ "id": id, "result": { "turn": { "id": "turn-1" } } }));
@@ -51,7 +102,15 @@ pub fn run(script: &Value) {
                     .unwrap_or_default()
                     .to_owned();
                 let (steps, review) = plan(script, &prompt);
+                super::heard(script, "turn", &prompt);
                 for (n, step) in steps.iter().enumerate() {
+                    if step.get("compact").is_some() {
+                        compacted("turn-1");
+                        if let Some(steer) = read(&mut lines) {
+                            let text = steer["params"]["input"][0]["text"].as_str();
+                            super::heard(script, "steer", text.unwrap_or_default());
+                        }
+                    }
                     if let Some(text) = step["say"].as_str() {
                         emit(&json!({ "method": "item/completed", "params": { "item": {
                             "type": "agentMessage", "id": format!("m{n}"), "text": text } } }));
@@ -92,20 +151,7 @@ pub fn run(script: &Value) {
                 if review.is_none() {
                     super::state_done(script, &steps);
                 }
-                let mut calls = super::calls(script);
-                if calls.is_empty() {
-                    calls.push(1000);
-                }
-                // `total` grows over the thread; `last` is each call alone.
-                let mut total = 0;
-                for tokens in calls {
-                    total += tokens + 50;
-                    let last = json!({ "inputTokens": tokens, "cachedInputTokens": tokens / 2,
-                        "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
-                    emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
-                        "threadId": thread, "turnId": "turn-1", "tokenUsage": {
-                        "total": { "totalTokens": total }, "last": last } } }));
-                }
+                usage(script, &thread);
                 let failed = review.is_none() && script["fail"].is_string();
                 let turn = if failed {
                     json!({ "id": "turn-1", "status": "failed", "error": { "message": script["fail"] } })

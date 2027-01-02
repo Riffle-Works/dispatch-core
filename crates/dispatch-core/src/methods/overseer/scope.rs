@@ -86,7 +86,7 @@ fn operator() -> Caller {
 }
 
 /// A live task, as `task.get` shows it; `None` when it is gone.
-fn task(kernel: &Kernel, caller: Caller, t: &TaskRef) -> Option<Value> {
+pub(super) fn task(kernel: &Kernel, caller: Caller, t: &TaskRef) -> Option<Value> {
     kernel
         .call(
             caller,
