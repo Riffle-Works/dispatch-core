@@ -130,7 +130,7 @@ mod tests {
 
     fn tree() -> Tree {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = terminals::platform::canonical(dir.path()).unwrap();
         let project = root.join("weather");
         let sibling = root.join("weather-notes");
         let core = root.join("core");
