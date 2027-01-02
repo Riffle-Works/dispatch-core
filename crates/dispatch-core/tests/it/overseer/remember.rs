@@ -126,7 +126,8 @@ fn a_summarized_conversation_hears_it_again() {
     let t = say(&repo, &id, "and now?");
     assert_eq!(t["conversation"]["generation"], 2, "{t}");
     let log = text(&t);
-    let last = log.rsplit("prompt:").next().unwrap();
+    // The recap quotes the first prompt, so only a line of its own counts.
+    let last = log.rsplit("[assistant] prompt:").next().unwrap();
     assert!(
         last.contains("continues from an earlier session") && last.contains(SHORT),
         "{last}"
