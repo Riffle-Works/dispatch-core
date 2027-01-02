@@ -372,11 +372,10 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_turn_starts_with_instructions_and_marks_dispatch_notices() {
+    fn a_turn_starts_with_what_comes_first_and_marks_dispatch_notices() {
         let pending = [line(1, "notice", "t-1 was requeued"), line(2, "user", "hi")];
         let fresh = turn_prompt(Some("PROJECTS"), false, &pending, false);
-        assert!(fresh.starts_with("You are this machine's Dispatch Overseer"));
-        assert!(fresh.contains("\n\nPROJECTS\n\n"), "{fresh}");
+        assert!(fresh.starts_with("PROJECTS\n\n"), "{fresh}");
         assert!(
             fresh.ends_with("[Dispatch] t-1 was requeued\n\nhi"),
             "{fresh}"

@@ -3,6 +3,7 @@
 //! Only a session that cannot go on is replaced, from a written summary.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -48,6 +49,17 @@ impl Talk {
         let home = self.repo.session.home.path();
         let file = home.join(format!("{}-script.json", self.agent));
         std::fs::write(file, Talk::script(&self.heard, script).to_string()).unwrap();
+    }
+
+    /// Stop the core and the agent waiting in it: the next turn resumes.
+    fn restart(&self) {
+        let session = &self.repo.session;
+        assert!(session.run(&["core", "stop"]).status.success());
+        let deadline = Instant::now() + Duration::from_mins(1);
+        while session.socket().exists() {
+            assert!(Instant::now() < deadline, "the core did not stop");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     fn say(&self, words: &str) -> Value {
@@ -116,6 +128,7 @@ fn an_early_message_is_found_whole_after_several_compactions_and_only_in_its_own
     let early = format!("Heron: ship on Tuesday. {}the end", "why so. ".repeat(900));
     t.say(&early);
     for n in 0..3 {
+        t.heard("SessionStart");
         t.say(&format!("compact now {n} {}", "x".repeat(9_000)));
     }
     assert!(
@@ -203,6 +216,7 @@ fn what_an_agent_did_not_hear_after_compacting_comes_with_the_next_turn() {
     let deaf = json!([{ "contains": "go deaf", "steps": [{ "compact": "deaf" }] }]);
     let t = Talk::new("claude", &json!({ "echoPrompt": true, "when": deaf }));
     t.say("go deaf");
+    t.now(&json!({ "echoPrompt": true }));
     let said = text(&t.say("and now?"));
     let prompt = said.rsplit("[assistant] prompt: ").next().unwrap();
     assert!(
@@ -235,6 +249,7 @@ fn a_session_that_is_gone_is_replaced_from_a_written_summary() {
         &json!({ "echoPrompt": true, "lostSession": true, "cost": 0.01, "grades": [
         { "contains": "Call it Heron.", "raw": "THE SUMMARY" }] }),
     );
+    t.restart();
     let got = t.say("go on");
     let said = text(&got);
     assert_eq!(got["conversation"]["generation"], 2, "{said}");
@@ -303,11 +318,12 @@ fn a_message_given_again_does_not_cover_more_than_one_messages_actions() {
     let got = t.say("make the parts");
     assert_eq!(got["conversation"]["generation"], 2, "{}", text(&got));
     let actions = t.repo.call("overseer.actions", &json!({}));
-    let count = |state: &str| {
-        let all = actions["actions"].as_array().unwrap();
-        all.iter().filter(|a| a["state"] == state).count()
-    };
-    assert_eq!((count("done"), count("queued")), (10, 2), "{actions}");
+    let all = actions["actions"].as_array().unwrap();
+    let asked = all
+        .iter()
+        .filter(|a| a["consent"].as_str().unwrap().starts_with("asked"))
+        .count();
+    assert_eq!((all.len(), asked), (12, 10), "{actions}");
 }
 
 #[test]

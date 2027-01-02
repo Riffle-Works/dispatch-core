@@ -65,14 +65,17 @@ pub fn asked_by(pending: &[Line]) -> Option<Asked> {
         .max_by_key(|a| a.line)
 }
 
-/// What a turn is `asked` when it follows one asked `before`: the same line,
-/// given again because that turn failed, goes on from what it had used.
-pub fn going_on(asked: Option<Asked>, before: Option<Asked>) -> Option<Asked> {
-    let mut asked = asked?;
-    if let Some(b) = before.filter(|b| b.line == asked.line) {
-        asked.used = asked.used.max(b.used);
-    }
-    Some(asked)
+/// Set what `spec`'s next turn, handing the agent `pending`, is asked. A
+/// line given again because its turn failed goes on from what it had used,
+/// whatever turns came between.
+pub fn next_turn(spec: &mut store::Spec, pending: &[Line]) {
+    spec.last_asked = spec.asked.or(spec.last_asked);
+    spec.asked = asked_by(pending).map(|mut a| {
+        if let Some(b) = spec.last_asked.filter(|b| b.line == a.line) {
+            a.used = a.used.max(b.used);
+        }
+        a
+    });
 }
 
 /// Take one of an asked turn's actions: the person's line, while any are
@@ -206,12 +209,21 @@ mod tests {
 
     #[test]
     fn a_line_given_again_never_covers_more_than_one_lines_actions() {
-        let on = |line, used| Some(Asked { line, used });
-        assert_eq!(going_on(on(4, 0), on(4, 9)), on(4, 9), "the same line");
-        assert_eq!(going_on(on(5, 0), on(4, 9)), on(5, 0), "they spoke again");
-        assert_eq!(going_on(on(4, 10), on(4, 2)), on(4, 10));
-        assert_eq!(going_on(None, on(4, 2)), None, "it answers nothing");
-        assert_eq!(going_on(on(4, 0), None), on(4, 0));
+        let mut spec = store::Spec::default();
+        let said = [line(4, "user")];
+        next_turn(&mut spec, &said);
+        for _ in 0..9 {
+            assert_eq!(take(&mut spec.asked), Some(4));
+        }
+        next_turn(&mut spec, &said);
+        assert_eq!(spec.asked.unwrap().used, 9, "its turn failed");
+        next_turn(&mut spec, &[line(5, "report")]);
+        assert_eq!(spec.asked, None, "a turn of Dispatch's own");
+        next_turn(&mut spec, &[line(4, "user"), line(6, "report")]);
+        assert_eq!(take(&mut spec.asked), Some(4));
+        assert_eq!(take(&mut spec.asked), None, "ten in all");
+        next_turn(&mut spec, &[line(7, "user")]);
+        assert_eq!(spec.asked.unwrap().used, 0, "they spoke again");
     }
 
     #[test]

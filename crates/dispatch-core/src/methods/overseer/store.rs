@@ -231,6 +231,10 @@ pub struct Spec {
     /// Overseer started on its own.
     #[serde(default)]
     pub asked: Option<super::consent::Asked>,
+    /// The last turn that was `asked`, as it ended: a turn of Dispatch's own
+    /// after it does not reset what its line has covered.
+    #[serde(default)]
+    pub last_asked: Option<super::consent::Asked>,
     /// The images the running turn shows the agent, from its person's
     /// attachments.
     #[serde(default)]
