@@ -6,6 +6,7 @@ mod automations;
 mod brief;
 mod care;
 mod commands;
+mod compaction;
 mod context;
 mod delegate;
 mod end;

@@ -222,6 +222,48 @@ fn grade(args: &[String], script: &Value) {
     );
 }
 
+/// Compact the context, as Claude Code does: what `PreCompact` prints is how
+/// to summarize, and each `SessionStart` hook for `compact` adds its text.
+/// They end in any order; here, the last first.
+fn compact(settings: &Value, script: &Value, how: &Value, session: &str) {
+    let run = |event: &str| -> Vec<String> {
+        let hooks = settings["hooks"][event][0]["hooks"].as_array();
+        let commands = hooks.into_iter().flatten().rev();
+        commands
+            .filter_map(|h| h["command"].as_str())
+            .map(|c| sh(&format!("{c} </dev/null")).1)
+            .collect()
+    };
+    let status = |more: Value| {
+        let mut line = json!({ "type": "system", "subtype": "status", "session_id": session });
+        for (k, v) in more.as_object().into_iter().flatten() {
+            line[k] = v.clone();
+        }
+        emit(&line);
+    };
+    status(json!({ "status": "compacting" }));
+    if how == "failed" {
+        status(
+            json!({ "status": null, "compact_result": "failed", "compact_error": "API Error: 500" }),
+        );
+        return;
+    }
+    super::heard(script, "PreCompact", run("PreCompact").concat().trim());
+    if how != "deaf" {
+        for out in run("SessionStart") {
+            let answer: Value = serde_json::from_str(out.trim()).unwrap_or_default();
+            if let Some(text) = answer["hookSpecificOutput"]["additionalContext"].as_str() {
+                super::heard(script, "SessionStart", text);
+            }
+        }
+    }
+    status(json!({ "status": null, "compact_result": "success" }));
+    emit(
+        &json!({ "type": "system", "subtype": "compact_boundary", "session_id": session,
+        "compact_metadata": { "trigger": "auto", "pre_tokens": 1000 } }),
+    );
+}
+
 /// Answer each message on stdin in turn, as one Claude Code process does
 /// until its input closes: one session, its cost a running total. The
 /// script is read again for each, so a test can change it between turns.
@@ -244,6 +286,16 @@ pub fn run(args: &[String], script: fn() -> Value) {
             &script,
             &json!({ "argv": args, "mcpConfigs": mcp_configs(args) }),
         );
+        if script["lostSession"] == true
+            && let Some(id) = super::arg_after(args, "--resume")
+        {
+            emit(
+                &json!({ "type": "result", "subtype": "error_during_execution",
+                "is_error": true, "session_id": id,
+                "errors": [format!("No conversation found with session ID: {id}")] }),
+            );
+            return;
+        }
         spent += script["cost"].as_f64().unwrap_or(0.01);
         turn(args, &script, &prompt, spent);
         exit_delay = script["exitDelayMs"].as_u64().unwrap_or(0);
@@ -303,6 +355,9 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
         if let Some(ms) = step["sleepMs"].as_u64() {
             std::thread::sleep(std::time::Duration::from_millis(ms));
         }
+        if step.get("compact").is_some() {
+            compact(&settings, script, &step["compact"], &session);
+        }
         if let Some(text) = step["say"].as_str() {
             say(text);
         }
@@ -360,6 +415,10 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
         "total_cost_usd": spent, "num_turns": script["turns"].as_u64().unwrap_or(1) });
     if summed > 0 {
         result["usage"] = json!({ "input_tokens": summed });
+    }
+    if let Some(window) = script["window"].as_u64() {
+        result["modelUsage"] =
+            json!({ "fake": { "inputTokens": summed, "contextWindow": window } });
     }
     emit(&result);
 }

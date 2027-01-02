@@ -50,6 +50,12 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "overseer/0017-line-replies",
         sql: "ALTER TABLE overseer_lines ADD COLUMN replies TEXT;",
     },
+    // A rollover was once told to the person every time; it is routine.
+    Migration {
+        id: "overseer/0018-no-rollover-notices",
+        sql: "DELETE FROM overseer_lines WHERE role = 'notice'
+              AND text LIKE 'New context: the Overseer continues from a recap of recent lines;%';",
+    },
 ];
 
 /// Where a conversation is.
@@ -87,7 +93,7 @@ pub struct Conversation {
     pub agent: String,
     pub state: TalkState,
     /// Which agent session the conversation is on: 1 at first, one more
-    /// each time it rolls over to a fresh session from a recap.
+    /// each time the last one could not go on and a new one took over.
     pub generation: u32,
     /// The agent session to resume for the next turn; none at the start of
     /// a generation.
@@ -98,8 +104,16 @@ pub struct Conversation {
     /// answers it in Needs you.
     #[serde(default)]
     pub waiting_on: Option<String>,
+    /// How many times the agent compacted its context, going on in the same
+    /// session from a summary and what Dispatch keeps.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub compactions: u32,
     /// How large the agent's context was at its last report.
     pub context_tokens: u64,
+    /// How large its model's context window is, as the agent reported it;
+    /// absent until it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
     /// Dollars spent by finished turns.
     pub spent_usd: f64,
     /// Dollars the running turn has spent so far.
@@ -154,7 +168,9 @@ impl Conversation {
             agent_session: None,
             session: None,
             waiting_on: None,
+            compactions: 0,
             context_tokens: 0,
+            context_window: None,
             spent_usd: 0.0,
             turn_usd: 0.0,
             turns: 0,
@@ -186,7 +202,28 @@ pub struct Spec {
     pub env: std::collections::BTreeMap<String, String>,
     /// What the running turn says to the agent.
     pub prompt: String,
-    /// Tools a person approved for the rest of this generation.
+    /// What the running turn's agent is told before its summary of the
+    /// conversation, on a new session that takes over from another; the
+    /// host writes the summary and puts both before `prompt`.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// The last line that summary covers.
+    #[serde(default)]
+    pub through: u64,
+    /// Whether the running turn started a new agent session.
+    #[serde(default)]
+    pub fresh: bool,
+    /// The lines the running turn gave the agent.
+    #[serde(default)]
+    pub heard: Vec<u64>,
+    /// Why the agent's session cannot go on: the next turn starts another.
+    #[serde(default)]
+    pub replace: Option<String>,
+    /// Set when the agent compacted and did not hear all Dispatch keeps:
+    /// the next turn says it.
+    #[serde(default)]
+    pub restate: bool,
+    /// Tools a person approved, until the context is compacted or replaced.
     #[serde(default)]
     pub approved: Vec<String>,
     /// Set while the running turn answers the person's own words: what
@@ -194,6 +231,10 @@ pub struct Spec {
     /// Overseer started on its own.
     #[serde(default)]
     pub asked: Option<super::consent::Asked>,
+    /// The last turn that was `asked`, as it ended: a turn of Dispatch's own
+    /// after it does not reset what its line has covered.
+    #[serde(default)]
+    pub last_asked: Option<super::consent::Asked>,
     /// The images the running turn shows the agent, from its person's
     /// attachments.
     #[serde(default)]
@@ -231,6 +272,11 @@ pub struct Line {
     /// send as they are (`overseer.say`), the recommended one first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -468,6 +514,17 @@ pub fn mark_delivered(conn: &Connection, conversation: &str) -> Result<(), RpcEr
     Ok(())
 }
 
+/// Mark the lines `ns` as not given to the agent after all.
+pub fn undeliver(conn: &Connection, conversation: &str, ns: &[u64]) -> Result<(), RpcError> {
+    for n in ns {
+        conn.execute(
+            "UPDATE overseer_lines SET delivered = 0 WHERE conversation = ?1 AND n = ?2",
+            (conversation, i64::try_from(*n).unwrap_or(-1)),
+        )?;
+    }
+    Ok(())
+}
+
 /// Record that `session` runs a turn of `conversation`.
 pub fn bind_session(conn: &Connection, session: &str, conversation: &str) -> Result<(), RpcError> {
     conn.execute(
@@ -475,6 +532,13 @@ pub fn bind_session(conn: &Connection, session: &str, conversation: &str) -> Res
         (session, conversation),
     )?;
     Ok(())
+}
+
+/// The sessions that ran `conversation`'s turns.
+pub fn sessions_of(conn: &Connection, conversation: &str) -> Result<Vec<String>, RpcError> {
+    let mut stmt = conn.prepare("SELECT session FROM overseer_sessions WHERE conversation = ?1")?;
+    let rows = stmt.query_map([conversation], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// The conversation a session ran a turn of.
@@ -510,6 +574,31 @@ pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> 
 mod tests {
     use super::super::scope::Scope;
     use super::*;
+
+    #[test]
+    fn old_rollover_notices_leave_the_chat_and_other_lines_stay() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE overseer_grants (kind TEXT);")
+            .unwrap();
+        let clears = |m: &&Migration| m.id == "overseer/0018-no-rollover-notices";
+        for m in MIGRATIONS.iter().filter(|m| !clears(m)) {
+            conn.execute_batch(m.sql).unwrap();
+        }
+        let old = "New context: the Overseer continues from a recap of recent lines; grants \
+                   made in this conversation before now have ended.";
+        for (role, text) in [
+            ("user", old),
+            ("notice", old),
+            ("notice", "This conversation goes on."),
+        ] {
+            add_line_with(&conn, "o-1", None, role, text, true, None).unwrap();
+        }
+        let clear = MIGRATIONS.iter().find(clears).unwrap();
+        conn.execute_batch(clear.sql).unwrap();
+        let left = lines(&conn, "o-1").unwrap();
+        let roles: Vec<_> = left.iter().map(|l| (l.n, l.role.as_str())).collect();
+        assert_eq!(roles, [(1, "user"), (3, "notice")]);
+    }
 
     #[test]
     fn a_conversation_stored_before_scopes_reads_as_its_project_or_main() {

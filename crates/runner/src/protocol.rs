@@ -10,11 +10,13 @@ pub enum Out {
     /// The agent's own session or thread id, to resume it later.
     Session(String),
     /// What the agent reports it has used: cost and turns in total for
-    /// this phase, tokens as the context's size at its latest model call.
+    /// this phase, tokens as the context's size at its latest model call,
+    /// and the size of its model's context window.
     Usage {
         cost_usd: Option<f64>,
         turns: Option<u32>,
         tokens: Option<u64>,
+        window: Option<u64>,
     },
     /// The agent asks to run a tool (Codex): answer with the adapter's
     /// `answer`, keyed by `id`.
@@ -28,6 +30,17 @@ pub enum Out {
     /// The reply being written now (Claude's partial messages, the
     /// Overseer only): `Some` adds to it, `None` starts a new one.
     Typing(Option<String>),
+    /// The agent compacted its context: it goes on in the same session, from
+    /// a summary. `thread` and `turn` say where Codex is told what Dispatch
+    /// keeps; Claude Code is told by its own hooks.
+    Compacted {
+        thread: Option<String>,
+        turn: Option<String>,
+    },
+    /// The agent tried to compact its context and could not.
+    CompactFailed(String),
+    /// The agent refused what it was told after compacting.
+    Unheard,
     /// The phase is over.
     Done {
         ok: bool,

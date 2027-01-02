@@ -112,7 +112,8 @@ fn commands_edits_and_searches_are_refused_at_once_and_so_is_the_cores_own_data(
         "the read inside the project was allowed: {log}"
     );
     assert!(
-        log.contains(r#""files":[".dispatch/config.yml","README.md"],"truncated":false"#),
+        log.contains(r#""files":{".dispatch":["config.yml"],".":["README.md"]}"#)
+            && log.contains(r#""truncated":false"#),
         "{log}"
     );
     assert!(

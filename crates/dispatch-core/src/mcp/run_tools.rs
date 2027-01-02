@@ -107,8 +107,8 @@ fn task_list() -> Tool {
     let mut tool = task_tool("task_list", "task.list", false);
     tool.description.push_str(
         "\n\nAll `count` tasks of `project` are here, each with what choosing one needs: its title, \
-         status, assignee, blockers (`blockedBy`, `blocks`), declared `writes` and other set \
-         fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. A short list has \
+         status, assignee, blockers (`blockedBy`, `blocks`), declared `writes` (only their \
+         number, `writesCount`, once it is finished) and other set fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. A short list has \
          each description whole (`body`), a long one how it starts (`about`): judge a task \
          by its whole description, from `task_get`, which has its records and `revs` too. To \
          find a task that may go by another title, pass `text`; `searched` says how many \

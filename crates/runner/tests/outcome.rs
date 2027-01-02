@@ -190,6 +190,30 @@ fn a_brief_report_cuts_only_what_a_failed_check_printed() {
 }
 
 #[test]
+fn a_brief_report_says_how_much_of_a_long_summary_and_line_it_left_out() {
+    let mut r = run();
+    r.checks[0].command = "c".repeat(400);
+    let mut o = build(&r, &[], &[]);
+    o.summary = Some(format!("Done.\n- [pass] {}", "s".repeat(1500)));
+    o.report = Some("r".repeat(5000));
+    let whole = o.text();
+    let brief = runner::outcome::brief(&whole);
+    assert!(
+        brief.contains(&"r".repeat(5000)),
+        "an asked-for answer is whole"
+    );
+    assert!(brief.contains("… (") && brief.contains(" more characters)\n"));
+    assert!(!brief.contains(&"c".repeat(400)));
+    assert!(
+        brief.ends_with("~~~~~~~~\n(515 more characters of the summary are left out)"),
+        "past its closing fence: {brief}"
+    );
+    o.summary = Some("s".repeat(1000));
+    o.verified.clear();
+    assert_eq!(runner::outcome::brief(&o.text()), o.text());
+}
+
+#[test]
 fn a_reviewers_findings_are_in_the_report_as_its_own_words() {
     let mut r = run();
     assert_eq!(build(&r, &[], &[]).review, None);
