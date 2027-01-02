@@ -23,8 +23,11 @@ mod care;
 mod care_api;
 mod chain;
 mod clean_api;
+mod command;
+mod command_api;
 mod consent;
 mod cost;
+mod credentials;
 mod decide;
 mod delegate;
 mod doer;
@@ -56,6 +59,8 @@ mod policy_act;
 mod policy_api;
 mod policy_bind;
 mod projects;
+mod reading;
+mod reading_gate;
 mod reads;
 pub mod recover;
 mod replies;
@@ -65,6 +70,7 @@ mod request_store;
 pub mod role;
 mod route;
 mod route_pick;
+pub(crate) mod said;
 pub(crate) mod scope;
 mod scope_role;
 pub(crate) mod skills;
@@ -168,6 +174,9 @@ struct Item {
     title: String,
     /// Why it is listed, naming tasks by key and title.
     why: String,
+    /// For a collision: the task whose claim writes the same paths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    claimed_by: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -236,7 +245,10 @@ struct KindParams {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Grants {
-    /// Each granted kind and until when, in milliseconds since the epoch.
+    /// Each granted kind and until when, in milliseconds since the epoch. A
+    /// file outside the projects the person let the Overseer read is
+    /// `read:<path>`; a folder, `read-folder:<path>`. `overseer.revoke`
+    /// takes either.
     grants: BTreeMap<String, i64>,
 }
 
@@ -414,6 +426,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     edit_api::register(table, board);
     move_act::register(table, board);
     clean_api::register(table, board);
+    command_api::register(table, live);
     add_api::register(table, board);
     answer::register(table);
     policy_api::register(table, board);

@@ -37,12 +37,15 @@ pub enum RunState {
     /// writes browser steps for its visible change, and the core runs them.
     /// A failed step fails the checks.
     Browsing,
-    /// The checks failed. The Overseer sends the agent back
-    /// (`run.sendBack`) or brings it to its person; nothing happens alone.
+    /// The checks failed, the review gate stopped it (`reason` says which),
+    /// or its agent stopped before it was done (`completion.hold`). The
+    /// Overseer sends the agent back (`run.sendBack`) or brings it to its
+    /// person; nothing happens alone.
     ChecksFailed,
     /// A review of the diff is running: the security pass (on by default)
     /// or an optional review, or one after the other. What they find goes
-    /// in the pull request's description; neither blocks.
+    /// in the pull request's description; only the review can block, and
+    /// only under `review.gate`.
     Reviewing,
     /// Checks passed but no pull request is open: the project has no GitHub
     /// connection, or opening one failed (`reason` says which).
@@ -217,6 +220,10 @@ pub struct Run {
     /// false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reported: bool,
+    /// Whether its agent is done, as it says itself, and what it still waits
+    /// on. Absent on a run from before agents were asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<crate::completion::Completion>,
     /// The landed commit, once landed; none when it finished with a report.
     pub landed: Option<String>,
     /// The base it landed on: the commit its rebased commits sit on, so
@@ -251,6 +258,14 @@ pub struct Run {
     /// findings put the run in Needs you; none blocks a merge.
     #[serde(default)]
     pub security: Option<SecurityReview>,
+    /// The last review's findings, each citing its source
+    /// (`run.findings` lists them).
+    #[serde(default)]
+    pub findings: Vec<crate::review::Finding>,
+    /// The commits the review gate stopped on. None merges while the gate
+    /// is set, whatever the run does next, until a review of it is clean.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gated_heads: Vec<String>,
     /// What each agent session reported, behind `costUsd`, `turns` and
     /// `tokens`.
     pub usage: Usages,
@@ -538,6 +553,9 @@ pub enum Step {
     Reported,
     /// The review ended; its verdict is on the run.
     Reviewed,
+    /// The review ended with a finding its gate (`review.gate`) stops on:
+    /// the run waits on the Overseer like failed checks.
+    Gated,
     /// Its pull request is open, opened or updated just now.
     Opened,
     /// No pull request could be opened.
@@ -604,6 +622,9 @@ pub fn take(run: &mut Run, step: &Step) {
     }
     run.state = state;
     run.pending = (action != Action::Nothing).then_some(action);
+    if *step == Step::SentBack && state == RunState::Fixing {
+        run.completion.get_or_insert_default().sent_back();
+    }
 }
 
 /// The next state and action once `step` happened to `run`.
@@ -629,6 +650,10 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         | (S::Waiting | S::Ready | S::PrOpen | S::ChecksFailed, Step::PersonSaid) => {
             (resumed, Action::Resume)
         }
+        // Its agent waits on a job, between turns.
+        (S::Working | S::Fixing, Step::PersonSaid) if crate::completion::waits_on_job(run) => {
+            (resumed, Action::Resume)
+        }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
         (S::Failed | S::Interrupted, Step::Retried) => (resumed, Action::Resume),
         // Failed is over: its task is given back, so a new run can take it.
@@ -645,6 +670,7 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         }
         (S::Checking, Step::Checked { ok: false, .. })
         | (S::Browsing, Step::Browsed { ok: false, .. })
+        | (S::Reviewing, Step::Gated)
         | (S::Ready, Step::Conflicted) => (S::ChecksFailed, Action::Nothing),
         (
             S::Checking,

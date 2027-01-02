@@ -63,7 +63,10 @@ pub struct Moved {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SaveParams {
-    pub project: String,
+    /// Its id, name or folder. The operator may leave it out, and so may the
+    /// Overseer, for personal entries kept for every project (a project's
+    /// Overseer then has its own project); everyone else names it.
+    pub project: Option<String>,
     /// `team` (the default) travels with the project; `personal` stays on
     /// this machine.
     pub scope: Option<Scope>,
@@ -92,7 +95,10 @@ pub struct SaveParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GetParams {
-    pub project: String,
+    /// Its id, name or folder. The operator may leave it out, and so may the
+    /// Overseer, for personal entries kept for every project (a project's
+    /// Overseer then has its own project); everyone else names it.
+    pub project: Option<String>,
     /// Its id or `#handle`.
     pub entry: String,
 }
@@ -100,7 +106,10 @@ pub struct GetParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SearchParams {
-    pub project: String,
+    /// Its id, name or folder. The operator may leave it out, and so may the
+    /// Overseer, for personal entries kept for every project (a project's
+    /// Overseer then has its own project); everyone else names it.
+    pub project: Option<String>,
     pub query: String,
     pub scope: Option<Scope>,
     pub kind: Option<Kind>,
@@ -113,7 +122,10 @@ pub struct SearchParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ListParams {
-    pub project: String,
+    /// Its id, name or folder. The operator may leave it out, and so may the
+    /// Overseer, for personal entries kept for every project (a project's
+    /// Overseer then has its own project); everyone else names it.
+    pub project: Option<String>,
     pub scope: Option<Scope>,
     /// Include retired and expired entries.
     #[serde(default)]

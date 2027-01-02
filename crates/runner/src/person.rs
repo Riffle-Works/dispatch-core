@@ -72,6 +72,7 @@ pub fn turn(run: &Run) -> Turn {
         {
             Turn::Between
         }
+        _ if crate::completion::waits_on_job(run) => Turn::Between,
         RunState::Starting | RunState::Working | RunState::Fixing => Turn::Mid,
         _ => Turn::Busy,
     }
@@ -240,6 +241,7 @@ pub(crate) fn resume_with(
         r.state = state;
         r.pending = Some(action);
         r.asked.clear();
+        r.completion.get_or_insert_default().outside();
         r.reason = None;
         Ok(())
     })?;

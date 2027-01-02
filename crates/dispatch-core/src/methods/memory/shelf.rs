@@ -15,8 +15,8 @@ use memory::{Entry, Scope, Shelf};
 use rusqlite::{Connection, OptionalExtension};
 use sequence::Stamp;
 
+use super::place::Place;
 use super::types::{EntryView, MemoryChangedEvent, ProposalEvent};
-use crate::methods::project::Project;
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
@@ -78,11 +78,16 @@ pub fn recall(conn: &Connection, ids: &[String], now: i64) -> Result<(), RpcErro
 }
 
 /// An entry's view at `now`.
-pub fn view(project: &str, e: &Entry, recalled: &HashMap<String, i64>, now: i64) -> EntryView {
+pub fn view(
+    project: Option<&str>,
+    e: &Entry,
+    recalled: &HashMap<String, i64>,
+    now: i64,
+) -> EntryView {
     let last_use = last_use(e, recalled);
     EntryView {
         project: match e.scope {
-            Scope::Team => Some(project.to_owned()),
+            Scope::Team => project.map(str::to_owned),
             Scope::Personal => e.project.clone(),
         },
         entry: e.clone(),
@@ -138,16 +143,16 @@ pub fn emit(
 pub fn apply(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     scope: Scope,
     (cid, author): (&str, &str),
     op: memory::Op,
 ) -> Result<memory::Ack, RpcError> {
-    if scope == Scope::Personal && crate::methods::caller::is_session(ctx) {
+    if scope == Scope::Personal && !place.personal() {
         return Err(crate::methods::caller::personal_refused());
     }
     if scope == Scope::Team {
-        return match board.submit_as(ctx, project, cid, author, &Command::Memory { op })? {
+        return match board.submit_as(ctx, place.team()?, cid, author, &Command::Memory { op })? {
             Ack::Memory(ack) => Ok(ack),
             other => Err(RpcError::internal(format!(
                 "a memory op was answered {other:?}"
@@ -165,27 +170,26 @@ pub fn apply(
         let (ack, events) = memory::apply(&mut shelf, &stamp, &op);
         if !events.is_empty() {
             store_personal(w.conn(), &shelf)?;
-            emit(w, Some(&project.id), events, &shelf)?;
+            emit(w, place.id(), events, &shelf)?;
         }
         Ok(ack)
     })
 }
 
-/// Every entry a project sees: its team memory and this machine's personal
-/// entries for it (or for every project).
-pub fn entries(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<Vec<Entry>, RpcError> {
-    let mut all: Vec<Entry> = board.look(ctx, project, |shown| {
-        Ok(shown.memory.entries.values().cloned().collect())
-    })?;
-    if crate::methods::caller::is_session(ctx) {
+/// Every entry a place sees: its project's team memory and this machine's
+/// personal entries for it (or for every project).
+pub fn entries(board: &Board, ctx: &Ctx<'_>, place: &Place) -> Result<Vec<Entry>, RpcError> {
+    let mut all: Vec<Entry> = match &place.project {
+        Some(project) => board.look(ctx, project, |shown| {
+            Ok(shown.memory.entries.values().cloned().collect())
+        })?,
+        None => Vec::new(),
+    };
+    if !place.personal() {
         return Ok(all);
     }
     let mine = ctx.kernel.read(personal)?;
-    all.extend(
-        mine.entries
-            .into_values()
-            .filter(|e| e.project.as_ref().is_none_or(|p| *p == project.id)),
-    );
+    all.extend(mine.entries.into_values().filter(|e| place.sees(e)));
     Ok(all)
 }
 
@@ -193,23 +197,28 @@ pub fn entries(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<Vec<En
 pub fn locate(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     reference: &str,
 ) -> Result<Scope, RpcError> {
-    let team = board.look(ctx, project, |shown| {
-        Ok(shown.memory.resolve(reference).is_some())
-    })?;
+    let team = match &place.project {
+        Some(project) => board.look(ctx, project, |shown| {
+            Ok(shown.memory.resolve(reference).is_some())
+        })?,
+        None => false,
+    };
     if team {
         return Ok(Scope::Team);
     }
-    if crate::methods::caller::is_session(ctx) {
+    if !place.personal() {
         return Err(RpcError::not_found(format!(
             "no memory entry `{reference}`"
         )));
     }
+    // An Overseer's place holds only some of them; the operator names any.
+    let sees = |e: &Entry| place.overseer.is_none() || place.sees(e);
     let mine = ctx
         .kernel
-        .read(|conn| Ok(personal(conn)?.resolve(reference).is_some()))?;
+        .read(|conn| Ok(personal(conn)?.resolve(reference).is_some_and(sees)))?;
     if mine {
         Ok(Scope::Personal)
     } else {

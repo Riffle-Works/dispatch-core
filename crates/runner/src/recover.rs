@@ -43,7 +43,8 @@ pub fn recovery(run: &Run, terminal: Option<State>) -> Recovery {
         run.state,
         S::Starting | S::Working | S::Fixing | S::Checking | S::Browsing | S::Reviewing
     );
-    if !live || run.pending.is_some() {
+    // One that waits on a job its agent left still does.
+    if !live || run.pending.is_some() || crate::completion::waits_on_job(run) {
         return Recovery::Leave;
     }
     let Some(phase) = run.phase else {

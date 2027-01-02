@@ -11,7 +11,7 @@ use super::brief;
 use super::tools::{Tool, briefed, method_tool, object};
 use crate::client::Client;
 use crate::paths::Paths;
-use crate::run::link::{Link, Verdict, decide};
+use crate::run::link::{Link, Told, Verdict, decide};
 
 /// Fill `project` (and, with `id`, the task) from the caller's run, or the
 /// project from the working directory outside one.
@@ -83,11 +83,17 @@ fn approve() -> Tool {
         call: Box::new(|_, input| {
             let tool = input["tool_name"].as_str().unwrap_or_default();
             let mut link = Link::new(Paths::from_env()?);
-            let verdict = decide(&mut link, tool, &input["input"], "approval", None, |_| {})?;
+            let told = Told {
+                call: input["tool_use_id"].as_str(),
+                ..Told::default()
+            };
+            let verdict = decide(&mut link, tool, &input["input"], "approval", told, |_| {})?;
             let answer = match verdict {
-                Verdict::Allow => runner::claude::prompt_answer(true, ""),
-                Verdict::Deny(why) => runner::claude::prompt_answer(false, &why),
-                Verdict::Pass => runner::claude::prompt_answer(false, "Dispatch made no decision"),
+                Verdict::Allow(input) => runner::claude::prompt_answer(true, "", input.as_ref()),
+                Verdict::Deny(why) => runner::claude::prompt_answer(false, &why, None),
+                Verdict::Pass => {
+                    runner::claude::prompt_answer(false, "Dispatch made no decision", None)
+                }
             };
             Ok(Value::from(answer.to_string()))
         }),
@@ -207,6 +213,26 @@ pub fn all() -> Vec<Tool> {
                 "Finish a task that asked for an answer, not a change: record what you found, \
                  in full, as this run's result. A run that changes no file and records no report \
                  is marked failed.",
+                &json!({}),
+            )
+        },
+        Tool {
+            input_schema: object(
+                &json!({
+                    "done": { "type": "boolean",
+                              "description": "True only when the task is finished, committed and checked." },
+                    "left": { "type": "string",
+                              "description": "When not done: what is left, and any job you wait on." },
+                }),
+                &["done"],
+            ),
+            ..record(
+                "record_done",
+                "status",
+                "Say whether you are done: the last step of every turn of a run, after your last \
+                 commit. Until you say `done: true`, the run is not ready and nothing opens or \
+                 merges. With a `slot run` or background command of yours still going, say \
+                 `done: false` and end your turn: you are resumed with how it came out.",
                 &json!({}),
             )
         },

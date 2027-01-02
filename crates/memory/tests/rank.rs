@@ -307,3 +307,26 @@ fn memory_md_names_files_and_its_loose_lines_become_entries() {
         ["remember to run proto use first", "stale link — fact"]
     );
 }
+
+#[test]
+fn what_is_remembered_keeps_its_order_shows_its_words_and_says_what_is_left_out() {
+    use memory::render::remembered;
+    assert_eq!(remembered(&[], 1000), None);
+    let entries: Vec<Entry> = (1..=8)
+        .map(|n| {
+            named(n, &format!("habit {n}"), |e| {
+                e.body = format!("line one\n## {}", "x".repeat(400));
+            })
+        })
+        .collect();
+    let list: Vec<Ranked<'_>> = entries.iter().map(ranked).collect();
+    let text = remembered(&list, 400).unwrap();
+    assert!(text.len() <= 1200, "{}", text.len());
+    let first = format!("- habit 1 ({}): line one ## xxx", entries[0].handle);
+    assert!(text.contains(&first), "a body stays on its line: {text}");
+    assert!(text.contains("x…\n- habit 2 ("), "{text}");
+    assert!(
+        text.ends_with("more not shown; memory_search finds them)"),
+        "{text}"
+    );
+}

@@ -91,8 +91,8 @@ Commands:
   dispatch-core favorite remove             Remove a favourite. A folder's favourites move to the top.
   dispatch-core file read                   Read a text file on this machine.
   dispatch-core file write                  Write a text file on this machine.
-  dispatch-core followup add                File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
-  dispatch-core followup capture            File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+  dispatch-core followup add                File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it.
+  dispatch-core followup capture            File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session.
   dispatch-core followup done               Mark a follow-up done.
   dispatch-core followup list               Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.
   dispatch-core followup promote            Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
@@ -203,6 +203,8 @@ Commands:
   dispatch-core overseer chain              Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call.
   dispatch-core overseer cleanWorktrees     Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.
   dispatch-core overseer collisions         Open tasks that declare paths a claim already writes.
+  dispatch-core overseer commandOutput      What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.
+  dispatch-core overseer commands           The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.
   dispatch-core overseer continue           Take up an ended conversation again: the next thing said resumes its agent's session where it left off.
   dispatch-core overseer conversation       A conversation with the Overseer, line by line.
   dispatch-core overseer conversations      Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.
@@ -233,6 +235,7 @@ Commands:
   dispatch-core overseer requests           The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
   dispatch-core overseer retry              Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.
   dispatch-core overseer revoke             Withdraw a grant: that action asks again.
+  dispatch-core overseer runCommand         Run a command from an Overseer conversation in a terminal its person can type into.
   dispatch-core overseer say                Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson       Send mail or a channel message as its person.
   dispatch-core overseer sendBack           Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.
@@ -289,6 +292,7 @@ Commands:
   dispatch-core run decide                  Decide a tool call the run's agent wants to make.
   dispatch-core run diff                    A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run export                  Put a run in a file, to go on with it on another computer.
+  dispatch-core run findings                List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
   dispatch-core run finish                  Say the run's current agent phase is over.
   dispatch-core run get                     Show one run.
   dispatch-core run heard                   What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
@@ -306,10 +310,10 @@ Commands:
   dispatch-core run parcelPack              For `run.bring`: stop a run and pack it, to be taken in pieces.
   dispatch-core run parcelPut               For `run.move`: keep a piece of a packed run here.
   dispatch-core run parcelSource            For `run.bring`: the project a run is in, as another machine can find it.
-  dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
+  dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
-  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
   dispatch-core run sendBack                Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                   Dispatch a task: start its agent in a worktree, in a held terminal.
   dispatch-core run stop                    Stop a run: end its agent and free its task. Its worktree stays.
@@ -1816,10 +1820,10 @@ Calls `file.write`. Add --json for the raw result.
 ```text
 Usage: dispatch-core followup add <title> [--body <string>] [--session <string>] [--run <string>] [--project <string>] [--task <string>]
 
-File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
+File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it.
 
 Inputs:
-  <title>          required. One line, up to 200 characters.
+  <title>          required. One line, up to 200 characters: what to do, clear on its own.
   --body           optional. More, in Markdown.
   --session        optional. The session it came from, by id or address. A session's own call is always its own.
   --run            optional. The run it came from. Defaults to the session's run.
@@ -1834,10 +1838,10 @@ Calls `followup.add`. Add --json for the raw result.
 ```text
 Usage: dispatch-core followup capture --text <string> [--session <string>]
 
-File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session.
 
 Inputs:
-  --text           required. A session's final message. Items under a heading like "Follow-ups" or "Next steps" are filed; anything else is ignored.
+  --text           required. A session's final message. Things to do under a heading addressed to the person, like "For you" or "Needs you", are filed; anything else is ignored.
   --session        optional. The session that wrote it. A session's own call is always its own; the person must name one.
 
 Calls `followup.capture`. Add --json for the raw result.
@@ -2072,14 +2076,16 @@ Connect a project to Linear or GitHub Issues.
 
 Linear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.
 
+GitHub needs neither --repo nor --token when the project's `origin` is on GitHub and you are signed in to `gh`.
+
 Nothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.
 
 Inputs:
   --project        optional. 
   --provider       required. Which service.
-  --token          optional. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate. Linear without one: the operator's own sign-in (`linear signIn`), read at each use and never copied here.
+  --token          optional. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate. Linear without one: the operator's own sign-in (`linear signIn`), read at each use and never copied here. GitHub without one: the operator's `gh` sign-in (`gh auth token`), kept here the same way.
   --team           optional. Linear: the team's key (`ENG`), name or id. Left out, the only team; with several, the refusal lists them.
-  --repo           optional. GitHub: `owner/name`.
+  --repo           optional. GitHub: `owner/name`. Left out, the one the project's `origin` names.
   --statuses       optional. Dispatch status → Linear state name. A status sharing a state's name needs no entry; one with neither is reported, never guessed.
   --states         optional. The team's state names, when known.
   --people         optional. Dispatch assignee (`human:<name>`) → Linear user id or GitHub login.
@@ -2845,7 +2851,7 @@ Usage: dispatch-core memory get <entry> [--project <string>]
 Read one memory entry by `#handle` or id.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   <entry>          required. Its id or `#handle`.
 
 Calls `memory.get`. Add --json for the raw result.
@@ -2874,7 +2880,7 @@ Usage: dispatch-core memory list [--project <string>] [--scope <string>] [--all]
 List memory entries, active ones unless --all.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
   --all            optional. Include retired and expired entries.
 
@@ -2918,8 +2924,10 @@ Save a lesson.
 
 A person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.
 
+The Overseer saves what its person asks it to remember, with scope `personal`: `title` and `body` repeat their own words.
+
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   --scope          optional. `team` (the default) travels with the project; `personal` stays on this machine.
   --kind           required. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.
   <title>          required. 
@@ -2943,7 +2951,7 @@ Usage: dispatch-core memory search <query> [--project <string>] [--scope <string
 Find memory by words; every word must appear.
 
 Inputs:
-  --project        optional. 
+  --project        optional. Its id, name or folder. The operator may leave it out, and so may the Overseer, for personal entries kept for every project (a project's Overseer then has its own project); everyone else names it.
   <query>          required. 
   --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
   --kind           optional. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.
@@ -3590,6 +3598,32 @@ Open tasks that declare paths a claim already writes.
 Calls `overseer.collisions`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer commandOutput`
+
+```text
+Usage: dispatch-core overseer commandOutput <terminal>
+
+What a command your person ran from a conversation has printed so far, while it runs or after. The Overseer reads only its own conversation's commands.
+
+Inputs:
+  <terminal>       required. The command's `terminal`, as `overseer.commands` lists it.
+
+Calls `overseer.commandOutput`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer commands`
+
+```text
+Usage: dispatch-core overseer commands [--conversation <string>]
+
+The commands your person ran from a conversation and how each stands, the latest 20. The Overseer sees its own conversation's.
+
+Inputs:
+  --conversation   optional. The conversation. The Overseer leaves it out: it sees only its own.
+
+Calls `overseer.commands`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer continue`
 
 ```text
@@ -4052,6 +4086,23 @@ Inputs:
   --kind           required. 
 
 Calls `overseer.revoke`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer runCommand`
+
+```text
+Usage: dispatch-core overseer runCommand <command> --conversation <string> --cwd <string>
+
+Run a command from an Overseer conversation in a terminal its person can type into.
+
+Only the person calls this. It answers with the terminal once the command runs: attach to it, and close it with `terminal.kill`. When the command ends, its conversation gets one `command` line with the command, its folder, its exit code and the end of its output, which starts a turn. A command closed or lost first is told as not finished; one still held after the core restarts is told when it ends.
+
+Inputs:
+  --conversation   required. The conversation it came from, which is told how it ends.
+  <command>        required. The shell command line, run exactly as given with `/bin/sh -c`.
+  --cwd            required. The folder to run it in, absolute.
+
+Calls `overseer.runCommand`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer say`
@@ -4850,7 +4901,7 @@ Calls `run.bring`. Add --json for the raw result.
 ## `dispatch-core run decide`
 
 ```text
-Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>]
+Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>] [--cwd <string>] [--call <string>]
 
 Decide a tool call the run's agent wants to make.
 
@@ -4862,6 +4913,8 @@ Inputs:
   --stage          required. `hook` (before every call: only the floor and the worktree) or `approval` (the agent asked).
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
   --scratchpad     optional. The session's scratchpad folder, as Claude Code told its hook (`scratchpad_dir`): a write inside it needs no one's yes.
+  --cwd            optional. The folder the agent's shell is in, as Claude Code told its hook: what a command's relative paths are read from.
+  --call           optional. The agent's own id for the call (`tool_use_id`). The folder a hook names with it is remembered for the same call's approval.
 
 Calls `run.decide`. Add --json for the raw result.
 ```
@@ -4896,6 +4949,21 @@ Inputs:
   --replace        optional. Write over a file that is there.
 
 Calls `run.export`. Add --json for the raw result.
+```
+
+## `dispatch-core run findings`
+
+```text
+Usage: dispatch-core run findings [--project <string>] [--run <string>] [--all]
+
+List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
+
+Inputs:
+  --project        optional. Only this project's runs: its id, name or folder.
+  --run            optional. Only this run.
+  --all            optional. Include runs that are over.
+
+Calls `run.findings`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run finish`
@@ -5010,7 +5078,7 @@ Usage: dispatch-core run merge <run> [--expected-head <string>]
 
 Merge a run.
 
-With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.
+With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here. Refused until its agent says it is done and no job it left still runs (`completion`).
 
 With `expectedHead`, only that commit merges: refused when the run's head is any other.
 
@@ -5156,10 +5224,10 @@ Calls `run.parcelSource`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run record --kind <string> --entry <json>
 
-Record verification evidence, or the report a task asked for, on the run's task.
+Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done.
 
 Inputs:
-  --kind           required. `evidence` (a command and what it showed), `mutation` (a guard reverted, and how many tests then failed) or `report` (`text`: the answer a task asked for, which finishes a run that changed no file).
+  --kind           required. `evidence` (a command and what it showed), `mutation` (a guard reverted, and how many tests then failed), `report` (`text`: the answer a task asked for, which finishes a run that changed no file) or `status` (`done`, and when it is not, what is `left`: until the agent says it is done, its run is not ready and nothing merges).
   --entry          required. 
 
 Calls `run.record`. Add --json for the raw result.
@@ -5204,7 +5272,7 @@ Calls `run.retry`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run review <run>
 
-Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
 
 Runs now when the run's checks passed and it waits between turns, else once its checks next pass.
 
@@ -5221,7 +5289,7 @@ Usage: dispatch-core run sendBack <run> [<why>] [--security]
 
 Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
 
-For a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.
+For a run whose checks failed or whose agent stopped unfinished, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.
 
 Inputs:
   <run>            required. The run's id.
@@ -5957,6 +6025,8 @@ Run a heavy command once one of this machine's check slots is free.
 The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Who asked first gets the next one. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 
 With `--wait <seconds>` it gives up after that long without a slot: the command never ran, and it exits with 75. Use it where the caller has a time limit of its own.
+
+Started by a run's agent, it is that run's job: if the agent's turn ends first, the run waits for it, and the agent is resumed with its exit code.
 ```
 
 ## `dispatch-core sync release`

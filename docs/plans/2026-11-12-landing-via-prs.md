@@ -97,6 +97,19 @@ let `run.merge` merge into the base here); `landing.remote` (the remote run
 branches are pushed to, `origin`); `landing.pollSeconds` (30). `fixLoop`
 is no longer read; rung 4 no longer merges on its own.
 
+Since then `review` also takes the project's own criteria and a gate. Either
+one turns the review on unless `when` or `paths` says otherwise:
+
+```yaml
+review:
+  gate: critical        # a critical finding stops the run; default off
+  criteria:
+    - name: migrations
+      prompt: Every migration has a down step.
+      severity: critical        # critical | important | minor
+      paths: ["migrations/**"]  # from the project's folder; none: every diff
+```
+
 **Methods.** `run.merge` (an open pull request merges through GitHub, the
 way the repository allows, pinned to the commit its checks ran on: branch
 protection and a moved head are refused and nothing merges; with none, it

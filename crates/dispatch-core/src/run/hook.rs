@@ -15,7 +15,7 @@ use std::io::Read;
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
-use super::link::{Link, Verdict, decide};
+use super::link::{Link, Told, Verdict, decide};
 use crate::paths::Paths;
 
 /// What a call comes to when the core could not say.
@@ -45,9 +45,14 @@ fn answer(
 ) -> Result<(Verdict, Option<String>), RpcError> {
     let mut link = Link::new(paths?);
     let tool = input["tool_name"].as_str().unwrap_or_default();
-    // Claude Code names the session's scratchpad to its hooks.
-    let pad = input["scratchpad_dir"].as_str();
-    let verdict = decide(&mut link, tool, &input["tool_input"], "hook", pad, |_| {})?;
+    // Claude Code names these to its hooks, and only the call's id to its
+    // permission prompt.
+    let told = Told {
+        scratchpad: input["scratchpad_dir"].as_str(),
+        cwd: input["cwd"].as_str(),
+        call: input["tool_use_id"].as_str(),
+    };
+    let verdict = decide(&mut link, tool, &input["tool_input"], "hook", told, |_| {})?;
     // What the person said mid-turn reaches the agent with this call; a
     // core that cannot say leaves the call as decided.
     let heard = link.call("run.heard", &serde_json::json!({})).ok();
@@ -62,12 +67,12 @@ pub fn run(paths: Result<Paths, RpcError>) {
     let (verdict, context) = asked(read)
         .and_then(|input| answer(paths, &input))
         .unwrap_or_else(|e| (undecided(&e), None));
-    let decision = match &verdict {
-        Verdict::Allow => Some((true, "a person approved this")),
-        Verdict::Deny(why) => Some((false, why.as_str())),
-        Verdict::Pass => None,
+    let (decision, instead) = match &verdict {
+        Verdict::Allow(input) => (Some((true, "a person approved this")), input.as_ref()),
+        Verdict::Deny(why) => (Some((false, why.as_str())), None),
+        Verdict::Pass => (None, None),
     };
-    if let Some(out) = runner::claude::hook_answer(decision, context.as_deref()) {
+    if let Some(out) = runner::claude::hook_answer(decision, instead, context.as_deref()) {
         println!("{out}");
     }
 }

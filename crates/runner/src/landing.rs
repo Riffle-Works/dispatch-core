@@ -17,13 +17,15 @@ use crate::pull::{self, BodyInput};
 use crate::verify::Outcome;
 
 /// What `ready` says when there is no GitHub to open a pull request on.
-pub(crate) fn no_github(local: bool) -> &'static str {
+pub(crate) fn no_github(project: &str, local: bool) -> String {
     if local {
-        "no GitHub connection, so no pull request: `run merge` merges it into its base here"
+        "no GitHub connection, so no pull request: `run merge` merges it into its base here".into()
     } else {
-        "no GitHub connection, so no pull request: connect one (`dispatch-core integrate \
-         connect --provider github`), or set `landing.local: true` to merge into the base \
-         branch here"
+        format!(
+            "no GitHub connection, so no pull request: connect one (`{}`), or set \
+             `landing.local: true` to merge into the base branch here",
+            crate::forge::connect_command(project)
+        )
     }
 }
 
@@ -66,10 +68,13 @@ fn not_opened(cx: &Ctx<'_>, run: &Run, why: &str) -> Result<(), RpcError> {
 /// Push the run's branch and open its pull request, or update the one it
 /// has.
 pub(crate) fn open(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    if crate::turn_end::not_yet(cx, run)? {
+        return Ok(());
+    }
     let forge = cx.runner.forge();
     let repo = forge.as_ref().and_then(|f| f.repo(cx.kernel, &run.project));
     let (Some(forge), Some(_)) = (forge, repo) else {
-        return not_opened(cx, run, no_github(cx.config.land_local));
+        return not_opened(cx, run, &no_github(&run.project, cx.config.land_local));
     };
     let remote = &cx.config.remote;
     let head = match crate::merge::push(&run.worktree, remote) {
@@ -213,6 +218,9 @@ fn short(sha: &str) -> &str {
 /// Merge the run's branch into its base here: the fallback for a project
 /// with no GitHub, when `landing.local` allows it.
 pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    if crate::turn_end::not_yet(cx, run)? {
+        return Ok(());
+    }
     let repo = Path::new(&cx.project);
     let base = run.worktree.base.clone();
     let before = crate::git::git(repo, &["rev-parse", &base])?;

@@ -197,6 +197,18 @@ pub fn named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError>
     Ok(items)
 }
 
+/// Where `run` stands while its agent is not done.
+fn not_done(run: &runner::model::Run) -> Option<flag::NotDone> {
+    use runner::completion::{HoldKind, blocks};
+    blocks(run)?;
+    let hold = run.completion.as_ref().and_then(|c| c.hold.as_ref());
+    Some(match hold.map(|h| h.kind) {
+        None => flag::NotDone::Going,
+        Some(HoldKind::Unfinished) => flag::NotDone::Unfinished,
+        Some(HoldKind::Unconfirmed) => flag::NotDone::Unconfirmed,
+    })
+}
+
 /// [`waiting`], its report words naming each task by its key from `names`.
 fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let mut out = blocking(conn, names)?;
@@ -245,6 +257,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
                 .as_ref()
                 .map_or(0, runner::security::SecurityReview::high),
             security_at_ms: r.security.as_ref().map_or(0, |s| s.at_ms),
+            not_done: not_done(r),
             out_of_usage: usage.is_some(),
             resets: usage
                 .and_then(|f| f.resets_at_ms)
@@ -477,13 +490,13 @@ pub fn drop_answered(conn: &Connection, conversation: &str) -> Result<usize, Rpc
     Ok(dropped)
 }
 
-/// Whether the agent has flag reports or fired watches in `conversation`
+/// Whether the agent has flag reports, fired watches or ended commands in `conversation`
 /// not yet given to it: only those are worth a turn of its own.
 pub fn untold(conn: &Connection, conversation: &str) -> Result<bool, RpcError> {
     let n: i64 = conn.query_row(
         "SELECT count(*) FROM overseer_lines
          WHERE conversation = ?1 AND delivered = 0
-           AND (key LIKE 'flag:%' OR key LIKE 'watch:%')",
+           AND (key LIKE 'flag:%' OR key LIKE 'watch:%' OR key LIKE 'command:%')",
         [conversation],
         |r| r.get(0),
     )?;

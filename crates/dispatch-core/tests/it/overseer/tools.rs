@@ -53,7 +53,7 @@ fn the_overseer_knows_this_cores_projects_without_asking_anyone() {
 }
 
 #[test]
-fn commands_edits_and_searches_are_refused_at_once_and_reads_stay_in_projects() {
+fn commands_edits_and_searches_are_refused_at_once_and_so_is_the_cores_own_data() {
     let repo = Repo::new("");
     let home = repo.session.home.path().canonical().unwrap();
     let project = repo.dir.canonical().unwrap();
@@ -99,8 +99,7 @@ fn commands_edits_and_searches_are_refused_at_once_and_reads_stay_in_projects() 
     for outside in [near.join("key"), project.join("link")] {
         assert!(
             log.contains(&format!(
-                "[error] {refusal} Read reads only files inside your projects' folders \
-                 (`overseer_files` lists them), and {} is not one.",
+                "[error] {refusal} {} may hold credentials or is Dispatch's own data",
                 outside.display()
             )),
             "{}: {log}",

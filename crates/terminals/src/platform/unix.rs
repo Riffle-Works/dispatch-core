@@ -200,6 +200,20 @@ pub fn owner(path: &Path) -> io::Result<Vec<u8>> {
     Ok(std::fs::metadata(path)?.uid().to_le_bytes().to_vec())
 }
 
+/// Whether process group `raw` still has a process though the one that led
+/// it is gone: what a shell that exited left in the background.
+pub fn left_behind(raw: u32) -> bool {
+    pid(raw).is_some_and(|g| killpg(g, None).is_ok() && kill(g, None).is_err())
+}
+
+/// Whether process `raw` is in process group `group`.
+pub fn in_group(raw: u32, group: u32) -> bool {
+    match (pid(raw), pid(group)) {
+        (Some(p), Some(g)) => nix::unistd::getpgid(Some(p)).is_ok_and(|of| of == g),
+        _ => false,
+    }
+}
+
 /// The person's own folder.
 pub fn user_home() -> Option<std::path::PathBuf> {
     std::env::var_os("HOME")

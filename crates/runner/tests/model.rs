@@ -39,6 +39,7 @@ fn run(state: RunState, round: u32) -> Run {
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
         reported: false,
+        completion: None,
         landed: None,
         landed_base: None,
         pending: None,
@@ -49,6 +50,8 @@ fn run(state: RunState, round: u32) -> Run {
         merging: None,
         security: None,
         verdict: None,
+        findings: Vec::new(),
+        gated_heads: Vec::new(),
         usage: Usages::default(),
         model: None,
         context: None,
@@ -272,6 +275,19 @@ fn passed_checks_with_a_preview_go_to_the_browser_before_review_or_pull_request(
 }
 
 #[test]
+fn a_gated_review_waits_on_the_overseer_like_failed_checks() {
+    assert_eq!(
+        advance(&run(RunState::Reviewing, 0), &Step::Gated),
+        (RunState::ChecksFailed, Action::Nothing)
+    );
+    // From there it is sent back like any run whose checks failed.
+    assert_eq!(
+        advance(&run(RunState::ChecksFailed, 0), &Step::SentBack),
+        (RunState::Fixing, Action::Rework)
+    );
+}
+
+#[test]
 fn an_agent_that_fails_frees_its_task_and_says_why() {
     // Failed is over, and an over run holds nothing: "start a new run on
     // the task" must work.
@@ -473,11 +489,12 @@ fn old_stored_runs_in_retired_states_still_load() {
     }
     // A run stored before pull requests has none of their fields.
     let map = stored.as_object_mut().unwrap();
-    for k in ["pr", "checks", "reviewAsked", "verdict"] {
+    for k in ["pr", "checks", "reviewAsked", "verdict", "findings"] {
         map.remove(k);
     }
     let loaded: Run = serde_json::from_value(stored).unwrap();
     assert!(loaded.pr.is_none() && loaded.checks.is_empty() && !loaded.review_asked);
+    assert_eq!(loaded.findings, Vec::new());
 }
 
 #[test]

@@ -86,6 +86,18 @@ it when due, and keeps no token of its own; after `linear signOut`,
 `integrate status` says `signed out of Linear`. A personal API key still
 works: `linear signIn --key <key>`, or `integrate connect --token <key>`.
 
+## Connect a project to GitHub
+
+In the project's folder, signed in to `gh`:
+
+```bash
+dispatch-core integrate connect --provider github
+```
+
+The repository comes from `origin` and the token from `gh auth token`; pass
+`--repo owner/name` or `--token <token>` to use others. An agent must pass
+`--token`.
+
 ## Reach people in Discord
 
 Agents can ask a person in Discord and get the answer back, with nothing else

@@ -1,18 +1,128 @@
-//! Pull follow-ups out of an agent's final message: the list items under a
-//! heading named like "Follow-ups" or "Next steps". Pure, so it tests on
-//! strings. Prose with no such heading gives nothing: it never guesses.
+//! Pull follow-ups out of an agent's final message: the things to do listed
+//! under a heading addressed to the person, like "For you" or "You need
+//! to". Pure, so it tests on strings. An agent's own next steps are not
+//! the person's, and a missed item costs less than a wrong one, so what is
+//! in doubt is left out.
 
-/// What a heading's words must start with, letters and digits only.
+use runner::leftover::{WEAK, heading, says_nothing};
+
+/// The headings addressed to the person, as lowercase words.
 const HEADINGS: &[&str] = &[
-    "followup",
-    "nextstep",
-    "todo",
-    "actionitem",
-    "remainingwork",
-    "lefttodo",
-    "outstanding",
-    "openitem",
+    "for you",
+    "for you to do",
+    "left for you",
+    "next steps for you",
+    "follow ups for you",
+    "needs you",
+    "you need to",
+    "you need to do",
+    "you ll need to",
+    "you have to",
+    "you must",
+    "what you need to do",
+    "what i need from you",
+    "needed from you",
+    "action needed from you",
 ];
+
+/// What may come before an item's action.
+const LEADS: &[&[&str]] = &[
+    &["please"],
+    &["you", "need", "to"],
+    &["you", "ll", "need", "to"],
+    &["you", "have", "to"],
+    &["you", "must"],
+];
+
+/// What an item for a person opens with.
+const ACTIONS: &[&str] = &[
+    "accept",
+    "activate",
+    "add",
+    "allow",
+    "answer",
+    "apply",
+    "approve",
+    "ask",
+    "assign",
+    "authorize",
+    "buy",
+    "call",
+    "cancel",
+    "change",
+    "check",
+    "choose",
+    "click",
+    "close",
+    "configure",
+    "confirm",
+    "connect",
+    "contact",
+    "copy",
+    "create",
+    "decide",
+    "delete",
+    "deploy",
+    "disable",
+    "download",
+    "email",
+    "enable",
+    "enter",
+    "fill",
+    "generate",
+    "give",
+    "grant",
+    "install",
+    "invite",
+    "log",
+    "make",
+    "merge",
+    "move",
+    "open",
+    "pay",
+    "pick",
+    "provide",
+    "publish",
+    "read",
+    "register",
+    "reject",
+    "release",
+    "remove",
+    "renew",
+    "replace",
+    "reply",
+    "request",
+    "restart",
+    "restore",
+    "review",
+    "revoke",
+    "rotate",
+    "run",
+    "schedule",
+    "send",
+    "set",
+    "share",
+    "sign",
+    "submit",
+    "switch",
+    "tell",
+    "test",
+    "try",
+    "turn",
+    "uninstall",
+    "unlock",
+    "update",
+    "upgrade",
+    "upload",
+    "verify",
+    "visit",
+];
+
+/// Words that point at the message around an item.
+const ELSEWHERE: &[&str] = &["above", "below", "aforementioned"];
+
+/// Words that, right after the action, name nothing.
+const POINTERS: &[&str] = &["it", "this", "that", "these", "those", "them"];
 
 /// The most items one message files.
 const MAX_ITEMS: usize = 20;
@@ -28,41 +138,37 @@ pub struct Found {
     pub body: Option<String>,
 }
 
-/// The heading's text, when `line` is a heading: `## X` or `**X**`
-/// (strong), or a short line ending in a colon (weak: it opens a list but
-/// never ends one).
-fn heading(line: &str) -> Option<(&str, bool)> {
-    let t = line.trim();
-    if let Some(rest) = t.strip_prefix('#') {
-        return Some((rest.trim_start_matches('#').trim(), true));
-    }
-    if let Some(inner) = t.strip_prefix("**").and_then(|r| r.strip_suffix(":**")) {
-        return Some((inner.trim(), true));
-    }
-    if let Some(inner) = t.strip_prefix("**").and_then(|r| r.strip_suffix("**")) {
-        return Some((inner.trim().trim_end_matches(':'), true));
-    }
-    if let Some(inner) = t.strip_suffix(':')
-        && !inner.is_empty()
-        && inner.len() <= 40
-        && !inner.starts_with(['-', '*', '+'])
-    {
-        return Some((inner.trim_matches('*').trim(), false));
-    }
-    None
-}
-
-fn squash(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
+/// Lowercase words, nothing else.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
         .collect()
 }
 
-/// Whether a heading names follow-ups.
-fn names_followups(text: &str) -> bool {
-    let s = squash(text);
-    HEADINGS.iter().any(|h| s.starts_with(h))
+/// Whether a heading is addressed to the person.
+fn for_person(text: &str) -> bool {
+    HEADINGS.contains(&words(text).join(" ").as_str())
+}
+
+/// Whether an item is something to do that makes sense without the message
+/// around it: it opens with an action, on something it names.
+fn stands_alone(text: &str) -> bool {
+    let all = words(text);
+    if all.iter().any(|w| ELSEWHERE.contains(&w.as_str())) {
+        return false;
+    }
+    let mut rest = all.as_slice();
+    for lead in LEADS {
+        if rest.len() >= lead.len() && rest.iter().zip(*lead).all(|(w, l)| w == l) {
+            rest = &rest[lead.len()..];
+            break;
+        }
+    }
+    match rest {
+        [action, on, ..] => ACTIONS.contains(&action.as_str()) && !POINTERS.contains(&on.as_str()),
+        _ => false,
+    }
 }
 
 /// A list item's indent and text, when `line` is one. Checked boxes give
@@ -128,11 +234,11 @@ pub fn extract(message: &str) -> Vec<Found> {
         if fenced {
             continue;
         }
-        if let Some((text, strong)) = heading(line)
+        if let Some(h) = heading(line)
             && item(line).is_none()
-            && (strong || !under || names_followups(text))
+            && (h.level != WEAK || !under || for_person(h.text))
         {
-            under = names_followups(text);
+            under = for_person(h.text);
             top = None;
             prose = 0;
             continue;
@@ -146,14 +252,14 @@ pub fn extract(message: &str) -> Vec<Found> {
                 if indent > top {
                     continue;
                 }
-                if let Some(text) = text {
+                if let Some(text) = text.filter(|t| stands_alone(t)) {
                     let f = found(text);
                     if !out.iter().any(|o| key(&o.title) == key(&f.title)) {
                         out.push(f);
                     }
                 }
             }
-            None if top.is_none() && prose < LEAD_IN => prose += 1,
+            None if top.is_none() && prose < LEAD_IN && !says_nothing(line) => prose += 1,
             // An indented line continues the item above it.
             None if top.is_some() && line.starts_with([' ', '\t']) => {}
             None => under = false,
@@ -167,72 +273,5 @@ pub fn extract(message: &str) -> Vec<Found> {
 
 /// What makes two titles the same follow-up: lowercase words, nothing else.
 pub fn key(title: &str) -> String {
-    title
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn titles(message: &str) -> Vec<String> {
-        extract(message).into_iter().map(|f| f.title).collect()
-    }
-
-    #[test]
-    fn items_under_a_followups_heading_are_found() {
-        let m = "Done: the parser.\n\n## Follow-ups\n- Wire the hook\n- [ ] Add a test\n- [x] Fix lint\n\nThat's all.";
-        assert_eq!(titles(m), ["Wire the hook", "Add a test"]);
-    }
-
-    #[test]
-    fn bold_and_colon_headings_count_and_numbers_are_items() {
-        let m = "**Next steps:**\n1. Push the branch\n2) Open the PR\n";
-        assert_eq!(titles(m), ["Push the branch", "Open the PR"]);
-        let m = "TODO:\n* ship it\n";
-        assert_eq!(titles(m), ["ship it"]);
-        let m = "**Follow-ups**\n- one";
-        assert_eq!(titles(m), ["one"]);
-    }
-
-    #[test]
-    fn prose_and_other_lists_give_nothing() {
-        assert_eq!(
-            titles("I fixed it.\n- changed a\n- changed b"),
-            Vec::<String>::new()
-        );
-        assert_eq!(titles("## Changes\n- a\n- b"), Vec::<String>::new());
-    }
-
-    #[test]
-    fn the_list_ends_at_the_next_heading_or_prose() {
-        let m = "## Next steps\n- a\n  more about a\n  - nested\n- b\n## Notes\n- not this\n";
-        assert_eq!(titles(m), ["a", "b"]);
-        let m = "Follow-ups:\n- a\nSomething else entirely.\n- c\n";
-        assert_eq!(titles(m), ["a"]);
-    }
-
-    #[test]
-    fn a_short_lead_in_is_allowed() {
-        let m = "## Follow-ups\nThese are left for you:\n\n- a\n";
-        assert_eq!(titles(m), ["a"]);
-    }
-
-    #[test]
-    fn code_fences_are_skipped_and_repeats_dropped() {
-        let m = "## TODO\n```\n- not an item\n```\n- a\n- A.\n";
-        assert_eq!(titles(m), ["a"]);
-    }
-
-    #[test]
-    fn a_long_item_keeps_its_whole_text_in_the_body() {
-        let long = "x".repeat(300);
-        let f = extract(&format!("## Follow-ups\n- {long}"));
-        assert_eq!(f[0].title.chars().count(), MAX_TITLE);
-        assert_eq!(f[0].body.as_deref(), Some(long.as_str()));
-    }
+    words(title).join(" ")
 }

@@ -43,6 +43,7 @@ pub(crate) fn start(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         base: &run.worktree.base_sha,
         head: &head,
         diff: &diff,
+        ..ReviewInput::default()
     });
     set_prompt(cx.kernel, &run.id, prompt)?;
     let config = &cx.config.security;

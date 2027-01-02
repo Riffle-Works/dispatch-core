@@ -60,7 +60,8 @@ impl Link {
 /// What came of asking about a tool call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Allow,
+    /// Allowed; with an input, the call goes on with that one instead.
+    Allow(Option<Value>),
     Deny(String),
     /// No opinion: the agent's own flow decides.
     Pass,
@@ -76,6 +77,17 @@ fn decide_method() -> &'static str {
     }
 }
 
+/// What Claude Code says about a call beside its tool and input.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Told<'a> {
+    /// The session's scratchpad folder (its hook is told).
+    pub scratchpad: Option<&'a str>,
+    /// The folder its shell is in (its hook is told).
+    pub cwd: Option<&'a str>,
+    /// The call's id (its hook and its permission prompt are told).
+    pub call: Option<&'a str>,
+}
+
 /// Ask the core about a tool call and, when it asks a person, wait for the
 /// answer. `waiting` is told once, with the question, when that happens.
 pub fn decide(
@@ -83,14 +95,22 @@ pub fn decide(
     tool: &str,
     input: &Value,
     stage: &str,
-    scratchpad: Option<&str>,
+    told: Told<'_>,
     mut waiting: impl FnMut(&str),
 ) -> Result<Verdict, RpcError> {
     let mut ask = json!({ "tool": tool, "input": input, "stage": stage });
-    if let Some(pad) = scratchpad {
+    let method = decide_method();
+    if let Some(pad) = told.scratchpad {
         ask["scratchpad"] = json!(pad);
     }
-    let method = decide_method();
+    // The Overseer has no shell to place.
+    if method == "run.decide" {
+        for (key, value) in [("cwd", told.cwd), ("call", told.call)] {
+            if let Some(value) = value {
+                ask[key] = json!(value);
+            }
+        }
+    }
     let mut answer = link.call(method, &ask)?;
     if answer["decision"] == "wait" {
         let gate = answer["gate"].as_str().unwrap_or_default().to_owned();
@@ -107,7 +127,7 @@ pub fn decide(
         answer = link.call(method, &again)?;
     }
     Ok(match answer["decision"].as_str() {
-        Some("allow") => Verdict::Allow,
+        Some("allow") => Verdict::Allow(answer.get("input").filter(|i| i.is_object()).cloned()),
         Some("pass") => Verdict::Pass,
         _ => Verdict::Deny(
             answer["reason"]

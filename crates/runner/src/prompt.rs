@@ -51,6 +51,9 @@ pub struct PromptInput {
     /// What heavy builds run through to take a check slot, such as
     /// `/usr/local/bin/dispatch-core slot run --`; none leaves it unsaid.
     pub slot_command: Option<String>,
+    /// For an agent without Dispatch's tools: the command that records
+    /// whether it is done, such as `/usr/local/bin/dispatch-core call run.record`.
+    pub status_command: Option<String>,
 }
 
 /// `text` as one word for a POSIX shell: as it is when only plain
@@ -117,13 +120,22 @@ pub fn comments_section(comments: &[PromptComment]) -> Option<String> {
 }
 
 /// How a run ends: what it commits, what it reports, what it checks again.
-fn finishing(dispatch_tools: bool, self_review: bool) -> Vec<String> {
+fn finishing(dispatch_tools: bool, self_review: bool, status_command: Option<&str>) -> Vec<String> {
     let mut sections = vec![
         "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
          cannot be reviewed or merged."
             .to_owned(),
+        "Work you leave unfinished goes under `## Left to do` in your final message: the run's \
+         outcome shows it to whoever reviews it."
+            .to_owned(),
     ];
     if dispatch_tools {
+        sections.push(
+            "`followup_add` is only for something your person must do themselves, such as a \
+             decision, an approval or a key only they have. Write it so it makes sense on its \
+             own, with no \"the test above\". Your own remaining steps never go there."
+                .into(),
+        );
         sections.push(
             "When the task asks only for an answer (a survey, an audit, a question) and rightly \
              ends with no file changed, call `record_report` with what you found as your last \
@@ -141,6 +153,14 @@ fn finishing(dispatch_tools: bool, self_review: bool) -> Vec<String> {
                 .into(),
         );
     }
+    if dispatch_tools || status_command.is_some() {
+        let how = crate::completion::how(status_command.filter(|_| !dispatch_tools));
+        sections.push(format!(
+            "As the last step of every turn, after your last commit, {how}. Dispatch goes by \
+             this, never by your summary: until you say you are done, the run is not ready and \
+             nothing opens or merges."
+        ));
+    }
     sections
 }
 
@@ -154,8 +174,10 @@ fn slot_section(slot: &str) -> String {
          one_test`. It waits for a free check slot, and while this machine is busy, saying \
          so, then runs the command as given, so two runs never build at once. Reading, \
          searching, formatting and git need no slot. The wait counts against your tool's time \
-         limit, so run it in the background and wait to be told it ended, not with a sleep \
-         loop. If you cannot, put `--wait 60` before the `--`: exit code 75 then means no slot \
+         limit. When it may run past that, leave it in the background with its output in a \
+         file (`nohup {slot} just check > check.log 2>&1 &`, the file outside the repository), \
+         say you are not done and end your turn: Dispatch waits for it and resumes you with its \
+         exit code. Never wait with a sleep loop. Or put `--wait 60` before the `--`: exit code 75 then means no slot \
          was free and nothing ran, so try again later. Save a long check's full output to a \
          file and search that; do not run the check again to see a different part of its \
          output."
@@ -242,6 +264,10 @@ pub fn task_prompt(input: &PromptInput) -> String {
         );
     }
     sections.extend(input.slot_command.as_deref().map(slot_section));
-    sections.extend(finishing(input.dispatch_tools, task.self_review));
+    sections.extend(finishing(
+        input.dispatch_tools,
+        task.self_review,
+        input.status_command.as_deref(),
+    ));
     sections.join("\n\n")
 }

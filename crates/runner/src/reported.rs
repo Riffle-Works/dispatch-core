@@ -45,6 +45,7 @@ pub(crate) fn record(
     runner: &Runner,
     ctx: &Ctx<'_>,
     run: &Run,
+    phase: Phase,
     text: &str,
 ) -> Result<Value, RpcError> {
     // First: a report the task does not hold must not finish it.
@@ -58,5 +59,7 @@ pub(crate) fn record(
         r.reported = true;
         Ok(())
     })?;
+    // The answer is what the task asked for: with it, the agent is done.
+    crate::turn_end::record(runner, ctx, run, phase, &json!({ "done": true }))?;
     Ok(kept)
 }

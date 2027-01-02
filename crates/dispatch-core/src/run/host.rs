@@ -14,7 +14,7 @@ use kernel::rpc::RpcError;
 use runner::protocol::Out;
 use serde_json::{Value, json};
 
-use super::link::{Link, Verdict, decide};
+use super::link::{Link, Told, Verdict, decide};
 use crate::paths::Paths;
 
 /// What the main loop hears: a line from the agent, an answer to write to
@@ -224,10 +224,10 @@ impl Host {
         let Ok(paths) = Paths::from_env() else { return };
         std::thread::spawn(move || {
             let mut link = Link::new(paths);
-            let verdict = decide(&mut link, &tool, &input, "approval", None, |q| {
+            let verdict = decide(&mut link, &tool, &input, "approval", Told::default(), |q| {
                 println!("[approval] waiting for a person: {q}");
             });
-            let allow = matches!(verdict, Ok(Verdict::Allow | Verdict::Pass));
+            let allow = matches!(verdict, Ok(Verdict::Allow(_) | Verdict::Pass));
             println!(
                 "[approval] {tool}: {}",
                 if allow { "allowed" } else { "denied" }

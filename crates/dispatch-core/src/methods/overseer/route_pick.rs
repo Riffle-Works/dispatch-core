@@ -42,9 +42,13 @@ pub fn decider(kind: &str, gate_type: Option<&str>) -> Decider {
         }
         "usage-limit" => Decider::Policy(Kind::Stuck),
         "review" | "pr" => Decider::Policy(Kind::Merge),
-        "checks-failed" | "failed" | "closed" | "security" | "pr-moved" | "pr-feedback" => {
-            Decider::Policy(Kind::SendBack)
-        }
+        "checks-failed"
+        | super::flag::UNFINISHED
+        | "failed"
+        | "closed"
+        | "security"
+        | "pr-moved"
+        | "pr-feedback" => Decider::Policy(Kind::SendBack),
         _ => Decider::Manager,
     }
 }
@@ -206,6 +210,7 @@ mod tests {
             Decider::Policy(Kind::Permission)
         );
         assert_eq!(decider("gate", Some("cloud-setup")), Decider::Person);
+        assert_eq!(decider("gate", Some("file-read")), Decider::Person);
         assert_eq!(decider("proposal", None), Decider::Person);
         assert_eq!(decider("question", None), Decider::Manager);
         assert_eq!(decider("pr", None), Decider::Policy(Kind::Merge));

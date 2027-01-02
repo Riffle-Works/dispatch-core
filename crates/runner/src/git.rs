@@ -1,7 +1,8 @@
 //! Running git. Every call names its folder and its arguments, and a
 //! failure carries what git printed, so an error says what git saw.
 
-use std::path::Path;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use kernel::rpc::{ErrorKind, RpcError};
@@ -34,7 +35,6 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, RpcError> {
 
 /// Run `git args` in `dir` with `input` on its stdin; its trimmed stdout.
 pub fn git_stdin(dir: &Path, args: &[&str], input: &[u8]) -> Result<String, RpcError> {
-    use std::io::Write as _;
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -80,4 +80,42 @@ pub fn git_lines(dir: &Path, args: &[&str]) -> Result<Vec<String>, RpcError> {
         .filter(|l| !l.is_empty())
         .map(str::to_owned)
         .collect())
+}
+
+/// Keep what matches `pattern` out of git: adds it, once, to the
+/// repository's `info/exclude`, which its worktrees share.
+pub fn exclude(dir: &Path, pattern: &str) -> Result<(), RpcError> {
+    let file = PathBuf::from(git(dir, &["rev-parse", "--git-path", "info/exclude"])?);
+    let file = if file.is_absolute() {
+        file
+    } else {
+        dir.join(file)
+    };
+    let failed = |e: std::io::Error| RpcError::internal(format!("{}: {e}", file.display()));
+    let had = match std::fs::read(&file) {
+        Ok(had) => had,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(failed(e)),
+    };
+    if String::from_utf8_lossy(&had)
+        .lines()
+        .any(|l| l.trim() == pattern)
+    {
+        return Ok(());
+    }
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent).map_err(failed)?;
+    }
+    let sep = if had.is_empty() || had.ends_with(b"\n") {
+        ""
+    } else {
+        "\n"
+    };
+    // Added to, never rewritten: the rest of it is a person's.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&file)
+        .and_then(|mut f| f.write_all(format!("{sep}{pattern}\n").as_bytes()))
+        .map_err(failed)
 }

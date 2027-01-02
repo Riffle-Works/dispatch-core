@@ -436,6 +436,10 @@ fn overlapping_claims_are_both_granted_and_the_overlap_stays_visible() {
         named.contains(&ids[0].as_str()) && named.contains(&ids[1].as_str()),
         "each Overseer sees the other task may conflict: {items}"
     );
+    for i in items.as_array().unwrap() {
+        let other = usize::from(i["task"] == ids[0].as_str());
+        assert_eq!(i["claimedBy"], ids[other].as_str(), "{items}");
+    }
 }
 
 #[test]

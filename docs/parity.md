@@ -92,7 +92,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 
 | Feature | Today (where) | New | Where in the new system, or why dropped |
 | --- | --- | --- | --- |
-| Review by a second agent; findings with verdicts | `orchestrator/review.ts` | **changed** | Optional (`review: true\|risky`, or `run.review`); its verdict goes in the pull request's description, never a gate ([landing via PRs](plans/2026-11-12-landing-via-prs.md)). Not ported: risk-derived checks, dependency scope, evidence section |
+| Review by a second agent; findings with verdicts | `orchestrator/review.ts` | **changed** | Optional (`review: true\|risky`, or `run.review`); its verdict goes in the pull request's description ([landing via PRs](plans/2026-11-12-landing-via-prs.md)). It reads the task's linked spec and plan, accepted docs and memory as past decisions, overlapping runs and tasks, and `review.criteria`; findings cite their `source`; `review.gate: critical` stops a run on a critical finding for the Overseer; `run.findings` lists them. Not ported: risk-derived checks, dependency scope, evidence section |
 | Undeclared-write and destructive-write checks | `review.ts` | **kept** | P4 step 11; reports, does not block on its own |
 | Verify steps, again after rebase | `orchestrator/verify.ts` | **changed** | The checks: the only automatic step after the agent; no rebase (landing via PRs) |
 | Fix loop | `fixLoop.ts` | **changed** | No loop: failed checks wait; the Overseer sends the agent back (`run.sendBack`, action `send-back`) or brings it to its person. Pull request feedback resumes the agent. No cap, no escalation (landing via PRs) |
@@ -283,7 +283,7 @@ The new CLI is generated from the method table: one command per method,
 
 | Feature | Today (where) | New | Where in the new system, or why dropped |
 | --- | --- | --- | --- |
-| `task_get`, `task_list`, `task_comment`, `run_list`, `record_evidence`, `record_mutation` (and, new here, `record_report`) | `packages/mcp/src/tools.ts` | **kept** | `crates/dispatch-core/src/mcp/run_tools.rs` |
+| `task_get`, `task_list`, `task_comment`, `run_list`, `record_evidence`, `record_mutation` (and, new here, `record_report`, `record_done`) | `packages/mcp/src/tools.ts` | **kept** | `crates/dispatch-core/src/mcp/run_tools.rs` |
 | `task_comments` | `tools.ts` | **changed** | Comments come back with `task_get` |
 | `task_next` | `tools.ts` | **kept** | Not built as a tool; `task.next` exists, a one-line `method_tool` |
 | `task_save` (create and edit) | `tools.ts` | **changed** | Creating is the Overseer's: an agent asks with `task_request` (`run_tools.rs`) and the Overseer answers it. Editing is not built as a tool; see gaps |

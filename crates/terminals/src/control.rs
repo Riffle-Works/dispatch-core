@@ -96,7 +96,7 @@ impl Terminals {
             }
         };
         let recorded = kernel.write(|w| {
-            store::set_argv(w.conn(), &t.id, &spec.argv)?;
+            store::replace_program(w.conn(), &t.id, &spec.argv)?;
             store::set_live(w.conn(), &t.id, opening.hello.pid)?;
             let t = store::find(w.conn(), &t.id)?;
             self.emit(w, Change::Changed, &t)

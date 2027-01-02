@@ -80,6 +80,22 @@ fn merge(kernel: &Kernel, w: &Waiting) -> Result<String, RpcError> {
     }
 }
 
+/// Send the run `w` names back with what its person said, else with `why`.
+fn send_back(
+    kernel: &Kernel,
+    w: &Waiting,
+    p: &AnswerParams,
+    why: &str,
+) -> Result<String, RpcError> {
+    let said = p.body.as_deref().filter(|b| !b.trim().is_empty());
+    kernel.call(
+        operator(),
+        "run.sendBack",
+        json!({ "run": w.item, "why": said.unwrap_or(why) }),
+    )?;
+    Ok(format!("run {} is sent back", w.item))
+}
+
 /// Pass the answer on. Answers what came of it.
 fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, RpcError> {
     let choice = p.choice.as_str();
@@ -110,19 +126,8 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             Ok(format!("{} is answered", w.item))
         }
         ("review" | "pr", _) => merge(kernel, w),
-        ("checks-failed", _) => {
-            let why = p
-                .body
-                .as_deref()
-                .filter(|b| !b.trim().is_empty())
-                .unwrap_or("its checks failed; make them pass");
-            kernel.call(
-                operator(),
-                "run.sendBack",
-                json!({ "run": w.item, "why": why }),
-            )?;
-            Ok(format!("run {} is sent back", w.item))
-        }
+        ("checks-failed", _) => send_back(kernel, w, p, "its checks failed; make them pass"),
+        (super::flag::UNFINISHED, _) => send_back(kernel, w, p, "finish the task"),
         ("security", _) => {
             let mut params = json!({ "run": w.item, "security": true });
             if let Some(b) = p.body.as_deref().filter(|b| !b.trim().is_empty()) {
@@ -273,9 +278,8 @@ fn relayable(
 fn decision(w: &Waiting, choice: &str) -> Option<Kind> {
     match (w.kind.as_str(), choice) {
         ("review" | "pr", "merge") => Some(Kind::Merge),
-        ("checks-failed" | "security", "send-back") | ("failed" | "closed", "retry") => {
-            Some(Kind::SendBack)
-        }
+        ("checks-failed" | "security" | super::flag::UNFINISHED, "send-back")
+        | ("failed" | "closed", "retry") => Some(Kind::SendBack),
         _ => None,
     }
 }

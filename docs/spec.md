@@ -319,6 +319,32 @@ terminals, read one without attaching, attach and take over, and detach without
 ending the program. Today's terminal host (`terminalHost.ts`, `terminals.ts`) is
 the starting point for what a holder keeps.
 
+### When a run is finished
+
+The end of an agent's turn is not the end of its work. The core then looks at
+what the agent stated (`record_done`, or a `record_report`), never at the
+words of its summary, and at the jobs it left behind.
+
+| The agent says | A job it started still runs | The run                                                  |
+| -------------- | --------------------------- | -------------------------------------------------------- |
+| done           | no                          | goes on to its checks                                    |
+| done           | a `slot run`                | waits, then resumes the same session with the result     |
+| not done       | yes                         | waits the same way                                       |
+| not done       | no                          | resumes, three times at most, then is held as unfinished |
+| nothing        | no                          | is asked once, then is held as unconfirmed               |
+
+"Done" holds for the commit it was said on: new commits or a send-back clear it.
+Until then the run opens no pull request, offers no merge, and `run.merge`
+refuses with the reason. A held run rests in `checks-failed` with
+`completion.hold` and waits on its person as `unfinished`.
+
+A job is found by what the system holds (a lock for a `slot run`, a process
+group for a background command), so one that died reads as ended, and a restarted
+core finds the rest. One past its limit (12 hours queued, 2 running, 1 in the
+background) is reported to the agent as still going and not waited on again.
+Only Claude Code's background commands are seen; for other agents, what they
+state is what counts.
+
 ### Install and state
 
 - One binary, `dispatch`, installed by a script, a package manager or `npx`. Any
@@ -463,12 +489,32 @@ splits, edits a task (with the revs it read, so a stale edit is refused, not
 applied), messages a run's agent, and sends mail or channel messages as its
 person, always labelled as sent by the person's Overseer.
 
+**Files outside the projects.** The Overseer reads files in the projects'
+folders and files attached to the chat without asking. Its `Read` of any other
+file raises a `file-read` gate that shows the resolved path, symlinks and `..`
+followed; only the person answers it. `approve` allows that file, and
+`approve-folder` also the files directly in its folder (hidden ones still ask).
+Either is a grant of that conversation, for a day at most, which
+`overseer.grants` lists and `overseer.revoke` ends. What is opened is the
+resolved file, decided again after the answer. Credential files (`~/.ssh`,
+keychains, `.env` and the like) and the core's own data are refused without
+asking. It opens reading only: no writing, command or search.
+
+**What the person asks it to remember.** An Overseer's session, unlike a run's
+or a gateway's, reaches its person's personal memory: what applies everywhere,
+and what is kept for its own project (Main's, whichever project it names). It
+saves without a gate, and only words the core finds in the person's own lines
+of that conversation, in a turn that answers them; nothing it read elsewhere
+can be saved as theirs. Every new conversation, and one going on from a recap,
+starts with what is remembered, the pinned first, leaving out what an agent
+wrote and no person checked.
+
 **Flagging the person down.** Whatever waits on a person (a gate or question
-blocking a run, a run ready to merge, a run that failed, a teammate's device
-to decide on) reaches their Overseer conversation once, in fixed words that
-name it by ids, and stays in `overseer.attention` until answered. When nobody
-is talking, the Overseer starts a short turn of its own to tell them; never
-while it is off.
+blocking a run, a run ready to merge, one that stopped unfinished or failed, a
+teammate's device to decide on) reaches their Overseer conversation once, in
+fixed words that name it by ids, and stays in `overseer.attention` until
+answered. When nobody is talking, the Overseer starts a short turn of its own
+to tell them; never while it is off.
 
 The Overseer may pass on its person's answer ("merge it") only for what it
 reported before the line the person said it in, and never for an agent's tool
@@ -485,6 +531,15 @@ is the one already waiting; one with another agent, model, machine or notes
 replaces it, so a yes only ever covers what was shown. Once the task has a run
 or is finished, the core closes the start and says so: a late yes starts
 nothing.
+
+**A command the Overseer gives.** Its person, and only its person, runs it from
+the conversation (`overseer.runCommand`), in a held terminal they can type into.
+When it ends, that conversation gets one line: the command, its folder, its exit
+code and the end of what it printed, fenced as data. The line starts a turn, as
+a fired watch does. Until then the Overseer may read what that command has
+printed, and no other terminal. Nothing typed is recorded beyond what the
+terminal shows. A command closed or lost with its holder is told as not
+finished; one its holder carried through a core restart is told when it ends.
 
 **A teammate's agent reaching yours.** A teammate cannot start, steer or stop
 an agent on your machine; what they, or their agent, can do is write to one,

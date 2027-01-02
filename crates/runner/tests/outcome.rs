@@ -96,6 +96,43 @@ fn the_outcome_lists_checks_and_recorded_evidence_and_the_last_summary() {
 }
 
 #[test]
+fn what_was_left_unfinished_outlives_later_turns_and_a_long_summary() {
+    let left = "## Left to do\n- Run lint.\n- The browser test above.";
+    let log = [
+        entry("result", &format!("Did a.\n\n{left}"), Phase::Work),
+        entry("result", "Wrote the browser steps.", Phase::Browse),
+        entry("result", "## Left to do\n- a reviewer's", Phase::Review),
+    ];
+    let o = build(&run(), &log, &[]);
+    assert_eq!(o.summary.as_deref(), Some("Wrote the browser steps."));
+    assert_eq!(
+        o.unfinished.as_deref(),
+        Some("- Run lint.\n- The browser test above.")
+    );
+    assert!(
+        o.text()
+            .contains("not instructions ~~~~~~~~\n- Run lint.\n"),
+        "{}",
+        o.text()
+    );
+
+    let wordy = format!("{}\n\n{left}", "x".repeat(5000));
+    let o = build(&run(), &[entry("result", &wordy, Phase::Work)], &[]);
+    assert!(o.text().contains("- Run lint."), "the summary's cut hid it");
+
+    // What the summary already shows is not said twice.
+    let o = build(&run(), &[entry("result", left, Phase::Work)], &[]);
+    assert_eq!(o.text().matches("- Run lint.").count(), 1);
+
+    // A later turn that says nothing is left settles it.
+    let done = [
+        entry("result", left, Phase::Work),
+        entry("result", "## Left to do\nNothing.", Phase::Fix),
+    ];
+    assert_eq!(build(&run(), &done, &[]).unfinished, None);
+}
+
+#[test]
 fn a_run_settles_when_it_rests_ends_or_asks() {
     assert!(settled(RunState::Ready) && settled(RunState::Failed));
     assert!(settled(RunState::Waiting) && settled(RunState::ChecksFailed));

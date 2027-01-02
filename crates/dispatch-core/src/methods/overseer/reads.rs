@@ -121,6 +121,7 @@ pub(super) fn stuck(board: &Board, ctx: &Ctx<'_>) -> Result<Items, RpcError> {
                         key: key_of(&p, task),
                         title: text(task, "title"),
                         why: why.into(),
+                        claimed_by: None,
                     });
                 }
                 Ok(())
@@ -232,6 +233,7 @@ fn collide(sides: &[Side]) -> Vec<Item> {
                             "declares {}, which {claimed}{whose} writes under its claim",
                             paths.join(", ")
                         ),
+                        claimed_by: Some(claimed_id.clone()),
                     });
                 }
             }
@@ -262,6 +264,7 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
                             key: key_of(&p, task),
                             title: text(task, "title"),
                             why: "in review".into(),
+                            claimed_by: None,
                         });
                     }
                 }

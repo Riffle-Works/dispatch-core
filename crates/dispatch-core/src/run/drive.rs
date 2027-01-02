@@ -228,6 +228,29 @@ impl Drop for SessionFile {
     }
 }
 
+/// What makes each shell of a run's agent note itself, so what it leaves in
+/// the background is found; nothing for a reviewer or the Overseer.
+fn note_shell(host: &Host) -> String {
+    let spec = &host.spec;
+    if is_review(spec) || spec.get("conversation").is_some() {
+        return String::new();
+    }
+    let run = spec["run"]["id"].as_str().unwrap_or_default();
+    let file = crate::paths::Paths::from_env().ok().and_then(|p| {
+        let slots = crate::slot::slots_in(p.dir.parent()?);
+        runner::jobs::shells(&slots, run, &host.session)
+    });
+    match file {
+        Some(f)
+            if f.parent()
+                .is_some_and(|d| std::fs::create_dir_all(d).is_ok()) =>
+        {
+            runner::jobs::note_shell(&f)
+        }
+        _ => String::new(),
+    }
+}
+
 /// Claude Code: `claude -p`, stream-json both ways.
 pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let spec = host.spec.clone();
@@ -240,7 +263,8 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     // other before each command.
     let file = SessionFile::servers(host, &servers(&spec))?;
     let file_path = file.as_ref().map(SessionFile::path);
-    let shell_env = SessionFile::write(host, "sh", runner::claude::SHELL_ENV)?;
+    let env = format!("{}{}", runner::claude::SHELL_ENV, note_shell(host));
+    let shell_env = SessionFile::write(host, "sh", &env)?;
     let shell_env_path = shell_env.path();
     let argv = runner::claude::argv(&runner::claude::Start {
         program: &program,

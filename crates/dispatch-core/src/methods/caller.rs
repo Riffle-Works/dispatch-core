@@ -218,7 +218,7 @@ pub fn check_project(
     }
 }
 
-fn outside(project: &Project) -> RpcError {
+pub fn outside(project: &Project) -> RpcError {
     RpcError::new(
         ErrorKind::Forbidden,
         format!(

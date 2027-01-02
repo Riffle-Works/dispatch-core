@@ -24,7 +24,7 @@ pub mod store;
 mod text;
 mod viewer;
 
-pub use api::register;
+pub use api::{folder, register, shell_argv};
 pub use runtime::Terminals;
 
 /// Run blocking work from a handler. Handlers are synchronous but run on the

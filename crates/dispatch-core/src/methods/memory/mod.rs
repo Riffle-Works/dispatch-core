@@ -7,6 +7,8 @@
 //! `memory.prompt`.
 
 mod handlers;
+mod place;
+mod remembered;
 mod shelf;
 mod types;
 
@@ -19,6 +21,8 @@ use memory::rules::Op;
 use crate::methods::caller::{acting_as, principal};
 use crate::methods::project;
 use crate::methods::task::board::{Board, cid_or_new};
+use place::Place;
+pub use remembered::remembered;
 pub use shelf::emit;
 use types::{
     DecideParams, DirParams, EntryList, EntryView, ForgetParams, GetParams, ListParams,
@@ -121,13 +125,13 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.list",
             "List memory entries, active ones unless --all.",
             move |ctx, p: ListParams| {
-                let project = Board::project_to_read(ctx, &p.project)?;
+                let place = Place::reading(ctx, p.project.as_deref())?;
                 let now = kernel::now_ms();
                 let recalled = ctx.kernel.read(shelf::recalls)?;
-                let entries: Vec<EntryView> = shelf::entries(&b, ctx, &project)?
+                let entries: Vec<EntryView> = shelf::entries(&b, ctx, &place)?
                     .iter()
                     .filter(|e| p.scope.is_none_or(|s| s == e.scope))
-                    .map(|e| shelf::view(&project.id, e, &recalled, now))
+                    .map(|e| shelf::view(place.id(), e, &recalled, now))
                     .filter(|v| {
                         p.all
                             || (v.entry.status == memory::model::Status::Active
@@ -146,9 +150,9 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.search",
             "Find memory by words; every word must appear.",
             move |ctx, p: SearchParams| {
-                let project = Board::project_to_read(ctx, &p.project)?;
+                let place = Place::reading(ctx, p.project.as_deref())?;
                 Ok(EntryList {
-                    entries: handlers::search(&b, ctx, &project, &p)?,
+                    entries: handlers::search(&b, ctx, &place, &p)?,
                 })
             },
         )
@@ -162,9 +166,9 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.get",
             "Read one memory entry by `#handle` or id.",
             move |ctx, p: GetParams| {
-                let project = Board::project_to_read(ctx, &p.project)?;
+                let place = Place::reading(ctx, p.project.as_deref())?;
                 let now = kernel::now_ms();
-                let all = shelf::entries(&b, ctx, &project)?;
+                let all = shelf::entries(&b, ctx, &place)?;
                 let wanted = p.entry.trim().to_uppercase();
                 let e = all
                     .iter()
@@ -173,7 +177,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 ctx.kernel
                     .write(|w| shelf::recall(w.conn(), std::slice::from_ref(&e.id), now))?;
                 let recalled = ctx.kernel.read(shelf::recalls)?;
-                Ok(shelf::view(&project.id, e, &recalled, now))
+                Ok(shelf::view(place.id(), e, &recalled, now))
             },
         )
         .positional(&["entry"])
@@ -219,9 +223,9 @@ fn register_review(table: &mut MethodTable, board: &Board) {
             "memory.prompt",
             "The `## Memory` section of a task's prompt.",
             move |ctx, p: PromptParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let place = Place::of(ctx, Board::project(ctx, &p.project)?);
                 Ok(Prompt {
-                    text: handlers::prompt(&b, ctx, &project, &p.task, p.tools.unwrap_or(true))?,
+                    text: handlers::prompt(&b, ctx, &place, &p.task, p.tools.unwrap_or(true))?,
                 })
             },
         )
@@ -242,10 +246,13 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
         method(
             "memory.save",
             "Save a lesson.\n\nA person's team lesson is memory at once; a run's or \
-             agent's is proposed and waits for a person. Personal memory stays on this machine.",
+             agent's is proposed and waits for a person. Personal memory stays on this machine.\n\n\
+             The Overseer saves what its person asks it to remember, with scope `personal`: \
+             `title` and `body` repeat their own words.",
             move |ctx, p: SaveParams| {
-                let project = Board::project(ctx, &p.project)?;
-                handlers::save(&b, ctx, &project, p)
+                let scope = p.scope.unwrap_or(memory::Scope::Team);
+                let place = Place::saving(ctx, p.project.as_deref(), scope)?;
+                handlers::save(&b, ctx, &place, p)
             },
         )
         .positional(&["title"])
@@ -258,16 +265,16 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
             "memory.forget",
             "Retire a memory entry. A run's or agent's request for a team entry is proposed.",
             move |ctx, p: ForgetParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let place = Place::of(ctx, Board::project(ctx, &p.project)?);
                 let reason =
                     memory::model::check_reason(&p.reason).map_err(RpcError::invalid_params)?;
-                let scope = shelf::locate(&b, ctx, &project, &p.entry)?;
+                let scope = shelf::locate(&b, ctx, &place, &p.entry)?;
                 let op = Op::Retire {
                     entry: p.entry,
                     reason,
                 };
                 let (cid, author) = (cid_or_new(p.cid), acting_as(ctx, p.author)?);
-                handlers::write(&b, ctx, &project, scope, (&cid, &author), op)
+                handlers::write(&b, ctx, &place, scope, (&cid, &author), op)
             },
         )
         .positional(&["entry", "reason"])
@@ -280,7 +287,7 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
             "memory.decide",
             "Approve or reject a memory proposal. Only a person can.",
             move |ctx, p: DecideParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let place = Place::of(ctx, Board::project(ctx, &p.project)?);
                 let op = Op::Decide {
                     proposal: p.proposal,
                     approve: p.approve,
@@ -290,7 +297,7 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
                 handlers::write(
                     &b,
                     ctx,
-                    &project,
+                    &place,
                     memory::Scope::Team,
                     (&cid, &principal(ctx)),
                     op,
@@ -307,8 +314,8 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
             "memory.export",
             "Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.",
             move |ctx, p: DirParams| -> Result<Moved, RpcError> {
-                let project = Board::project(ctx, &p.project)?;
-                handlers::export(&b, ctx, &project, Path::new(&p.dir))
+                let place = Place::of(ctx, Board::project(ctx, &p.project)?);
+                handlers::export(&b, ctx, &place, Path::new(&p.dir))
             },
         )
         .positional(&["dir"])
@@ -321,8 +328,8 @@ fn register_writes(table: &mut MethodTable, board: &Board) {
             "memory.import",
             "Read an agent's memory folder into personal memory. Importing again changes nothing.",
             move |ctx, p: DirParams| -> Result<Moved, RpcError> {
-                let project = Board::project(ctx, &p.project)?;
-                handlers::import(&b, ctx, &project, Path::new(&p.dir), p.author)
+                let place = Place::of(ctx, Board::project(ctx, &p.project)?);
+                handlers::import(&b, ctx, &place, Path::new(&p.dir), p.author)
             },
         )
         .positional(&["dir"])

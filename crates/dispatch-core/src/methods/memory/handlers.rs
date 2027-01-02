@@ -13,10 +13,11 @@ use memory::rules::Op;
 use memory::{Ack, Entry, NewEntry};
 use serde_json::Value;
 
+use super::place::Place;
 use super::shelf::{self, entries, recall, recalls, view};
 use super::types::{EntryView, Moved, SaveParams, Saved};
-use crate::methods::caller::acting_as;
-use crate::methods::project::Project;
+use crate::methods::caller::{acting_as, operator_actor};
+use crate::methods::overseer::said;
 use crate::methods::task::board::{Board, cid_or_new};
 
 /// At most this many topic files are written by an export.
@@ -34,12 +35,12 @@ pub fn refused(why: &str, message: String) -> RpcError {
 pub fn write(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     scope: Scope,
     who: (&str, &str),
     op: Op,
 ) -> Result<Saved, RpcError> {
-    match shelf::apply(board, ctx, project, scope, who, op)? {
+    match shelf::apply(board, ctx, place, scope, who, op)? {
         Ack::Refused { why, message } => Err(refused(&why, message)),
         Ack::Done {
             outcome,
@@ -49,10 +50,10 @@ pub fn write(
             let now = kernel::now_ms();
             let recalled = ctx.kernel.read(recalls)?;
             let entry = match entry {
-                Some(id) => entries(board, ctx, project)?
+                Some(id) => entries(board, ctx, place)?
                     .iter()
                     .find(|e| e.id == id)
-                    .map(|e| view(&project.id, e, &recalled, now)),
+                    .map(|e| view(place.id(), e, &recalled, now)),
                 None => None,
             };
             Ok(Saved {
@@ -65,17 +66,16 @@ pub fn write(
 }
 
 /// Check a lesson's values and save it.
-pub fn save(
-    board: &Board,
-    ctx: &Ctx<'_>,
-    project: &Project,
-    p: SaveParams,
-) -> Result<Saved, RpcError> {
+pub fn save(board: &Board, ctx: &Ctx<'_>, place: &Place, p: SaveParams) -> Result<Saved, RpcError> {
     let scope = p.scope.unwrap_or(Scope::Team);
     let title = check_title(&p.title).map_err(RpcError::invalid_params)?;
     let body = p.body.replace("\r\n", "\n");
     check_body(&body).map_err(RpcError::invalid_params)?;
-    let narrowed = (scope == Scope::Personal && p.project_only).then(|| project.id.clone());
+    let narrowed = if scope == Scope::Personal && p.project_only {
+        Some(place.team()?.id.clone())
+    } else {
+        None
+    };
     check_shape(
         scope,
         p.kind,
@@ -85,12 +85,25 @@ pub fn save(
     )
     .map_err(RpcError::invalid_params)?;
     let supersedes = match &p.supersedes {
-        Some(r) if shelf::locate(board, ctx, project, r)? != scope => {
+        Some(r) if shelf::locate(board, ctx, place, r)? != scope => {
             return Err(RpcError::invalid_params(format!(
                 "{r} is in the other scope"
             )));
         }
         other => other.clone(),
+    };
+    // An Overseer saves its person's own words, checked to be theirs, so
+    // they are kept as the person's; where they said them is the origin.
+    let (author, origin) = match &place.overseer {
+        Some(c) if scope == Scope::Personal => {
+            let line = said::check(ctx, c, &title, &body)?;
+            let author = match p.author {
+                Some(named) => acting_as(ctx, Some(named))?,
+                None => operator_actor(),
+            };
+            (author, Some(format!("overseer:{}/{line}", c.id)))
+        }
+        _ => (acting_as(ctx, p.author)?, None),
     };
     let op = Op::Save(NewEntry {
         scope,
@@ -102,10 +115,10 @@ pub fn save(
         project: narrowed,
         pinned: p.pinned,
         supersedes,
-        origin: None,
+        origin,
     });
-    let (cid, author) = (cid_or_new(p.cid), acting_as(ctx, p.author)?);
-    write(board, ctx, project, scope, (&cid, &author), op)
+    let cid = cid_or_new(p.cid);
+    write(board, ctx, place, scope, (&cid, &author), op)
 }
 
 /// Entries matching every word of `query`, best first. Reading them counts
@@ -113,12 +126,12 @@ pub fn save(
 pub fn search(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     p: &super::types::SearchParams,
 ) -> Result<Vec<EntryView>, RpcError> {
     let terms = query_terms(&p.query, 32);
     let now = kernel::now_ms();
-    let all = entries(board, ctx, project)?;
+    let all = entries(board, ctx, place)?;
     let recalled = ctx.kernel.read(recalls)?;
     let wanted = |e: &Entry| {
         let hay = format!("{} {}", e.title, e.body).to_lowercase();
@@ -133,7 +146,7 @@ pub fn search(
         .map(|e| (e, shelf::last_use(e, &recalled)));
     let views: Vec<EntryView> = rank(candidates, &ctx_none, &terms)
         .iter()
-        .map(|r| view(&project.id, r.entry, &recalled, now))
+        .map(|r| view(place.id(), r.entry, &recalled, now))
         .filter(|v| v.decay == Decay::Fresh || (p.include_stale && v.decay == Decay::Stale))
         .take(p.limit.unwrap_or(10).min(50) as usize)
         .collect();
@@ -147,10 +160,11 @@ pub fn search(
 pub fn prompt(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     task: &str,
     tools: bool,
 ) -> Result<Option<String>, RpcError> {
+    let project = place.team()?;
     let (title, body, writes, milestone) = board.read_replica(project, |log| {
         let t = log
             .state()
@@ -179,7 +193,7 @@ pub fn prompt(
     };
     let terms = relevance_terms(&title, &body, &writes);
     let now = kernel::now_ms();
-    let all = entries(board, ctx, project)?;
+    let all = entries(board, ctx, place)?;
     let recalled = ctx.kernel.read(recalls)?;
     let fresh = all
         .iter()
@@ -203,15 +217,11 @@ pub fn prompt(
 
 /// Write the project's memory as an agent's memory folder: a topic file
 /// per entry (the best 300) and a `MEMORY.md` index.
-pub fn export(
-    board: &Board,
-    ctx: &Ctx<'_>,
-    project: &Project,
-    dir: &Path,
-) -> Result<Moved, RpcError> {
+pub fn export(board: &Board, ctx: &Ctx<'_>, place: &Place, dir: &Path) -> Result<Moved, RpcError> {
+    let project = place.team()?;
     let io = |e: std::io::Error| RpcError::internal(format!("{}: {e}", dir.display()));
     std::fs::create_dir_all(dir).map_err(io)?;
-    let all = entries(board, ctx, project)?;
+    let all = entries(board, ctx, place)?;
     let recalled = ctx.kernel.read(recalls)?;
     let context = Context {
         project: Some(project.id.clone()),
@@ -253,10 +263,11 @@ pub fn export(
 pub fn import(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    place: &Place,
     dir: &Path,
     author: Option<String>,
 ) -> Result<Moved, RpcError> {
+    let project = place.team()?;
     let author = acting_as(
         ctx,
         Some(author.unwrap_or_else(|| "agent:claude-code".into())),
@@ -289,7 +300,7 @@ pub fn import(
     }
     let (mut count, mut unchanged) = (0, 0);
     for (name, title, body, kind, project_only) in items {
-        let all = entries(board, ctx, project)?;
+        let all = entries(board, ctx, place)?;
         let stem = name.strip_suffix(".md").unwrap_or(&name);
         let origin = format!("claude:{name}");
         let known = all.iter().find(|e| {
@@ -329,7 +340,7 @@ pub fn import(
             project.id,
             sha256_hex(format!("{origin}{op:?}").as_bytes())
         );
-        match shelf::apply(board, ctx, project, scope, (&cid, &author), op)? {
+        match shelf::apply(board, ctx, place, scope, (&cid, &author), op)? {
             Ack::Done { .. } => count += 1,
             Ack::Refused { why, .. } if why == "conflict" => unchanged += 1,
             Ack::Refused { why, message } => return Err(refused(&why, message)),

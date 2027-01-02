@@ -146,6 +146,8 @@ pub fn forget(run: &mut Run) {
     run.checks.clear();
     run.check_retried = None;
     run.verdict = None;
+    run.findings.clear();
+    run.gated_heads.clear();
     run.security = None;
     run.review_asked = false;
     run.reported = false;

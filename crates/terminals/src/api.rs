@@ -78,11 +78,12 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
                 let parent = ctx.kernel.read(|c| run.caller_session(c, ctx.caller))?;
                 let new = New {
                     argv: argv(p.command, p.argv)?,
-                    cwd: cwd(p.cwd.as_deref())?,
+                    cwd: folder(p.cwd.as_deref())?,
                     name: p.name.map(|n| check_name(&n)).transpose()?,
                     keep: p.keep,
                     parent,
                     outlive: p.outlive,
+                    conversation: None,
                 };
                 let t = run.run(ctx.kernel, &new, Vec::new())?;
                 if !p.wait {
@@ -126,19 +127,25 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
     crate::control::register(table, rt);
 }
 
+/// The program that runs a shell command line.
+pub fn shell_argv(command: String) -> Vec<String> {
+    vec!["/bin/sh".into(), "-c".into(), command]
+}
+
 fn argv(command: Option<String>, argv: Option<Vec<String>>) -> Result<Vec<String>, RpcError> {
     match (command, argv) {
         (Some(_), Some(_)) => Err(RpcError::invalid_params(
             "give `command` or `argv`, not both",
         )),
-        (Some(command), None) => Ok(vec!["/bin/sh".into(), "-c".into(), command]),
+        (Some(command), None) => Ok(shell_argv(command)),
         (None, Some(argv)) if argv.first().is_some_and(|p| !p.is_empty()) => Ok(argv),
         (None, Some(_)) => Err(RpcError::invalid_params("`argv` names no program")),
         (None, None) => Ok(vec![crate::control::shell()]),
     }
 }
 
-fn cwd(raw: Option<&str>) -> Result<String, RpcError> {
+/// The folder a program starts in: `raw`, or the home folder.
+pub fn folder(raw: Option<&str>) -> Result<String, RpcError> {
     let path = match raw {
         Some(raw) => std::path::PathBuf::from(raw),
         None => std::env::home_dir().ok_or_else(|| RpcError::internal("no home folder"))?,

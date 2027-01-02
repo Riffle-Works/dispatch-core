@@ -12,14 +12,15 @@
 //! In an automation's turn, the ones among them that write without going
 //! through `overseer.act` are refused unless its grants name them
 //! (`automation::tool_refusal`).
-//! Besides those, it may `Read` a file inside a project's folder; every other
+//! Besides those, it may `Read` a file inside a project's folder, and one
+//! elsewhere once its person allowed it (`reading_gate`); every other
 //! built-in tool, a shell or an edit above all, is refused at once
 //! (`look`), never asked about. A Dispatch tool that writes is decided as
 //! usual, and may ask its person.
 
 use std::sync::Arc;
 
-use kernel::methods::{Access, Ctx, MethodTable, method};
+use kernel::methods::{Access, Caller, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
 use runner::model::{Mode, Phase};
 use runner::policy::{self, Call, Decision, GateKind, Stage};
@@ -29,7 +30,7 @@ use serde_json::{Value, json};
 
 use super::live::{Live, say, say_with, set_waiting};
 use super::store::{self, Conversation};
-use super::{flag, look, role};
+use super::{flag, look, reading_gate, role};
 
 /// The Dispatch tools the Overseer calls without asking besides those whose
 /// method is marked as a read (`.reads()`), by the exact names Claude Code
@@ -75,10 +76,18 @@ const ALLOWED: &[&str] = &[
 /// and so asks its person through a gate.
 const SESSION_DELETE: &str = "mcp__dispatch__session_delete";
 
+/// Saving a memory: outright only to its person's own, personal memory.
+const MEMORY_SAVE: &str = "mcp__dispatch__memory_save";
+
 /// Whether the Overseer may call `tool` with `input` without anyone deciding.
 fn allowed_outright(tool: &str, input: &Value) -> bool {
     if tool == SESSION_DELETE {
         return input["force"] != Value::Bool(true);
+    }
+    // The core itself takes only the person's own words, in a turn that
+    // answers them (`said`): asking them again would ask twice.
+    if tool == MEMORY_SAVE {
+        return input["scope"] == "personal";
     }
     reads(tool) || ALLOWED.contains(&tool)
 }
@@ -109,22 +118,27 @@ struct DecideParams {
 /// A decision, in the shape `run.decide` answers.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct Decided {
+pub(super) struct Decided {
     /// `allow`, `deny`, `pass` or `wait`.
-    decision: String,
-    reason: Option<String>,
-    gate: Option<String>,
+    pub(super) decision: String,
+    pub(super) reason: Option<String>,
+    pub(super) gate: Option<String>,
+    /// With `allow`: the input to go on with in place of the one sent, such
+    /// as a read's path with its symlinks resolved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) input: Option<Value>,
 }
 
-fn decided(decision: &str, reason: Option<String>, gate: Option<String>) -> Decided {
+pub(super) fn decided(decision: &str, reason: Option<String>, gate: Option<String>) -> Decided {
     Decided {
         decision: decision.into(),
         reason,
         gate,
+        input: None,
     }
 }
 
-fn note(ctx: &Ctx<'_>, c: &Conversation, text: &str) -> Result<(), RpcError> {
+pub(super) fn note(ctx: &Ctx<'_>, c: &Conversation, text: &str) -> Result<(), RpcError> {
     ctx.kernel
         .write(|w| say(w, &c.id, None, "system", text, true))
 }
@@ -188,6 +202,42 @@ fn own_gate(
     w
 }
 
+/// Raise a gate as `caller` and have the call wait on it.
+pub(super) fn wait_on(
+    ctx: &Ctx<'_>,
+    caller: Caller,
+    c: &Conversation,
+    ty: &str,
+    body: String,
+    data: &Value,
+) -> Result<Decided, RpcError> {
+    let sent = ctx.kernel.call(
+        caller,
+        "gate.ask",
+        json!({ "type": ty, "body": body, "data": data }),
+    )?;
+    let gate = sent["message"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let card = own_gate(c, &gate, ty, &sent["message"], &body, data);
+    ctx.kernel.write(|w| {
+        // Its person answers it from the chat as from Needs you; the
+        // agent, which is the one waiting, is never told.
+        say_with(
+            w,
+            &c.id,
+            Some(&flag::key(&card)),
+            "report",
+            &card.todo,
+            true,
+            Some(&flag::refs(&card)),
+        )?;
+        set_waiting(w, &c.id, Some(&gate))
+    })?;
+    Ok(decided("wait", Some(body), Some(gate)))
+}
+
 fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcError> {
     let c = role::mine(ctx)?;
     // A firing's turn writes outside `overseer.act` only as its automation
@@ -214,17 +264,16 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
             )));
         }
     };
-    let mut folders = ctx.kernel.read(super::projects::folders)?;
-    // And what its person attached in this conversation.
-    let attached = super::attach::folder(&live.dir, &c.id);
-    folders.extend(terminals::platform::canonical(&attached).ok());
-    match look::rule(&p.tool, &p.input, stage, &folders) {
-        Some(Ok(())) => return Ok(decided("allow", None, None)),
-        Some(Err(why)) => {
-            note(ctx, &c, &format!("{}: refused, {why}", p.tool))?;
-            return Ok(decided("deny", Some(why), None));
-        }
-        None => {}
+    if p.tool == "Read" {
+        let mut folders = ctx.kernel.read(super::projects::folders)?;
+        // And what its person attached in this conversation.
+        let attached = super::attach::folder(&live.dir, &c.id);
+        folders.extend(terminals::platform::canonical(&attached).ok());
+        return reading_gate::read(live, ctx, &c, &p.input, p.gate.as_deref(), &folders);
+    }
+    if let Some(why) = look::rule(&p.tool, stage) {
+        note(ctx, &c, &format!("{}: refused, {why}", p.tool))?;
+        return Ok(decided("deny", Some(why), None));
     }
     if let Some(gate) = &p.gate {
         return answered(ctx, &c, &p.tool, gate);
@@ -239,6 +288,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
         mode: Mode::Manual,
         worktree: &dir,
         scratchpad: p.scratchpad.as_deref().map(std::path::Path::new),
+        cwd: None,
         approved: &approved,
         rung: 0,
     };
@@ -255,31 +305,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
                 GateKind::Scope => "scope",
             };
             let data = Value::Object(data);
-            let sent = ctx.kernel.call(
-                ctx.caller,
-                "gate.ask",
-                json!({ "type": ty, "body": body, "data": data }),
-            )?;
-            let gate = sent["message"]["id"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
-            let card = own_gate(&c, &gate, ty, &sent["message"], &body, &data);
-            ctx.kernel.write(|w| {
-                // Its person answers it from the chat as from Needs you;
-                // the agent, which is the one waiting, is never told.
-                say_with(
-                    w,
-                    &c.id,
-                    Some(&flag::key(&card)),
-                    "report",
-                    &card.todo,
-                    true,
-                    Some(&flag::refs(&card)),
-                )?;
-                set_waiting(w, &c.id, Some(&gate))
-            })?;
-            Ok(decided("wait", Some(body), Some(gate)))
+            wait_on(ctx, ctx.caller, &c, ty, body, &data)
         }
     }
 }
@@ -379,6 +405,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_a_personal_memory_is_saved_outright() {
+        let save = |input: Value| allowed_outright("mcp__dispatch__memory_save", &input);
+        assert!(save(json!({ "scope": "personal" })));
+        assert!(!save(json!({ "scope": "team" })));
+        assert!(!save(json!({})), "team is the default");
+    }
+
     /// Tools that change something outside the core's own consent, so
     /// their person may be asked. Every other tool reads, and never asks.
     const MAY_ASK: &[&str] = &[
@@ -412,6 +446,7 @@ mod tests {
         "record_evidence",
         "record_mutation",
         "record_report",
+        "record_done",
         "approve",
         "linear_state",
         "linear_comment",

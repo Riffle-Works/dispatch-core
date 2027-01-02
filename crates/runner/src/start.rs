@@ -174,6 +174,7 @@ pub(crate) fn opening(
             "{} slot run --",
             crate::prompt::shell_word(&runner.exe.to_string_lossy())
         )),
+        status_command: (!tools).then(|| crate::turn_end::status_command(runner)),
         ..PromptInput::default()
     })
 }
@@ -216,6 +217,7 @@ fn new_run(
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
         reported: false,
+        completion: Some(crate::completion::Completion::default()),
         landed: None,
         landed_base: None,
         pending: None,
@@ -226,6 +228,8 @@ fn new_run(
         review_asked: false,
         security: None,
         verdict: None,
+        findings: Vec::new(),
+        gated_heads: Vec::new(),
         usage: crate::model::Usages::default(),
         model: p.model.clone(),
         context: p.context.clone(),

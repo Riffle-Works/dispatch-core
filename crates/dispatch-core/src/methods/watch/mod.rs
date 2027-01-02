@@ -20,6 +20,7 @@ use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use fire::fenced_as;
 pub use rules::Until;
 pub use start::approved;
 pub use worker::start as start_worker;

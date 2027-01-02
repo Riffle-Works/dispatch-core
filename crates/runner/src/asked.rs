@@ -20,7 +20,7 @@ use crate::store;
 /// never hold a turn that ended.
 pub fn awaited(open: &[Message]) -> Vec<String> {
     open.iter()
-        .filter(|m| !matches!(gate_type(m), Some(GateType::ToolApproval | GateType::Scope)))
+        .filter(|m| !gate_type(m).is_some_and(GateType::holds_a_call))
         .map(|m| m.id.clone())
         .collect()
 }
@@ -137,6 +137,7 @@ pub(crate) fn resume_answered(runner: &Runner, kernel: &Kernel) -> Result<(), Rp
             r.state = state;
             r.pending = Some(action);
             r.asked.clear();
+            r.completion.get_or_insert_default().outside();
             r.reason = None;
             Ok(())
         })?;

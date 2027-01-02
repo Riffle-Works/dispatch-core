@@ -21,7 +21,7 @@ run against a real model proves nothing a fake does not.
 | Start                   | `-p --input-format stream-json --output-format stream-json --verbose`; the prompt is a `user` message on stdin                                 | `initialize`, `initialized`, `thread/start {cwd, approvalPolicy, sandbox, config}`, `turn/start {threadId, input}`    |
 | Entries                 | `system/init`, `assistant` (text, `tool_use`), `user` (`tool_result`), `result`, one JSON object a line                                       | `item/started`, `item/completed`, `item/agentMessage/delta` notifications                                             |
 | Approval at a tool call | **`--permission-prompt-tool mcp__<server>__<tool>`**: an MCP tool answers `{"behavior":"allow"}` or `{"behavior":"deny","message":…}` as one text block | Server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`; answer `{decision: accept \| acceptForSession \| decline \| cancel}` |
-| Hooks                   | `--settings` JSON with `hooks.PreToolUse` command hooks; the hook prints `hookSpecificOutput.permissionDecision` (`allow`/`deny`/`ask`)         | None the runner uses. The approval requests are the only place it can intervene.                                     |
+| Hooks                   | `--settings` JSON with `hooks.PreToolUse` command hooks; the hook prints `hookSpecificOutput.permissionDecision` (`allow`/`deny`/`ask`) and, with `allow`, `updatedInput` in place of the call's own         | None the runner uses. The approval requests are the only place it can intervene.                                     |
 | Cost                    | `result.total_cost_usd` (a client-side estimate)                                                                                               | None in dollars. `thread/tokenUsage/updated` gives tokens; dollars need a price table.                               |
 | Context size            | The last main-conversation `assistant` message's own `message.usage`: input + cache creation + cache read (`result.usage` sums every call in the turn) | `thread/tokenUsage/updated` `last.inputTokens` (cached input included; `total` sums the thread) |
 | Turns                   | `result.num_turns`; `--max-turns` caps it (unused: caps only warn)                                                                             | None; the runner counts `turn/completed`.                                                                             |
@@ -81,6 +81,15 @@ run against a real model proves nothing a fake does not.
    named `plugin:<plugin>:<server>` connects, its tools named as the plugin
    names them; `mcp_servers.<name>.enabled = false` turns off a server
    Codex's `config.toml` defines.
+7. **In auto mode a Claude run tidies and commits its own worktree without asking**
+   (since 2027-01-01). Claude Code asks about `rm` of a symlink that leads
+   out (an app's `node_modules`), and a hook's `allow` does not settle it:
+   checked live in manual mode on 2.1.357. So the prompt tool's approval is
+   where it is allowed (`runner::local`): every part of the command must be
+   known, and every path removed in the worktree. The prompt is not told the
+   shell's folder, so the hook passes it with the call's id and the core
+   keeps it until the prompt comes. Anything not read whole still asks,
+   and so does Codex, where a yes lifts the sandbox.
 
 ## What needs a live check by Wyat (costs money)
 
@@ -91,8 +100,8 @@ run against a real model proves nothing a fake does not.
   the runner reads `tool_name`, `input` and `tool_use_id` (the names the SDK
   uses), and falls back to `{}` for anything missing.
 - **Hooks under `--settings` in `-p` mode** run without `--bare` (bare mode
-  drops them, per the headless docs). Not confirmed that a hook's `allow`
-  skips the prompt tool, or that the hook's 7-day timeout is accepted.
+  drops them, per the headless docs). Not confirmed that the hook's 7-day
+  timeout is accepted.
 - **Whether Codex 0.163 asks `item/fileChange/requestApproval` for in-worktree
   edits** under `approvalPolicy: untrusted` and `sandbox: workspace-write`.
 - **Codex cost.** The schema's token usage has no price; the runner records

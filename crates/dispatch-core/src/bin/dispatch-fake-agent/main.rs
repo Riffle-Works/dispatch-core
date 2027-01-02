@@ -9,7 +9,9 @@
 //! agent whose last argument is the prompt.
 //!
 //! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
-//! steps), `reviews` (the findings object per review round), `security`
+//! steps), `reviews` (the findings object per review round), `reviewWhen`
+//! (a list of `{"contains": [texts], "findings"}`: the first whose texts
+//! are all in a review prompt is its answer, before `reviews`), `security`
 //! (the security pass's findings object per round), `when` (a
 //! list of `{"contains", "steps"}`: the first whose text is in the prompt
 //! picks the steps), `cost`, `turns`, `calls` (each model call's context
@@ -26,6 +28,9 @@
 //! and say what it answered), `{"core", "params"}` (call a core method
 //! with `dispatch-core call` as this session and say what came of it),
 //! `{"commit"}` or `{"sleepMs"}`.
+//! In a run, a turn ends by recording that it is done (`run.record`, kind
+//! `status`), as an agent is asked to, unless one of its steps calls
+//! `record_done` itself or is `{"silent": true}`, or the script is `silent`.
 //! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
@@ -70,9 +75,21 @@ fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
             .and_then(|r| r.split('.').next())
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
-        let findings = script[key]
-            .get(round)
-            .cloned()
+        let picked = (key == "reviews")
+            .then(|| script["reviewWhen"].as_array())
+            .flatten()
+            .into_iter()
+            .flatten()
+            .find(|c| {
+                c["contains"].as_array().is_some_and(|texts| {
+                    texts
+                        .iter()
+                        .all(|t| t.as_str().is_some_and(|t| prompt.contains(t)))
+                })
+            });
+        let findings = picked
+            .map(|c| json!({ "findings": c["findings"] }))
+            .or_else(|| script[key].get(round).cloned())
             .unwrap_or_else(|| json!({ "findings": [] }));
         let text = format!("I checked the diff.\n\n```json\n{findings}\n```\n");
         return (vec![json!({ "say": text })], Some(text));
@@ -118,6 +135,26 @@ fn perform(step: &Value) {
     } else if step["tool"] == "Bash" {
         sh(step["input"]["command"].as_str().unwrap_or_default());
     }
+}
+
+/// End a run's turn as an agent is asked to: say it is done, unless the
+/// script says so itself or keeps silent.
+fn state_done(script: &Value, steps: &[Value]) {
+    let own = |s: &Value| s["mcp"] == "record_done" || s["silent"] == true;
+    if script["silent"] == true
+        || script["fail"].is_string()
+        || std::env::var_os("DISPATCH_RUN").is_none()
+        || steps.iter().any(own)
+    {
+        return;
+    }
+    let Ok(me) = std::env::current_exe() else {
+        return;
+    };
+    let status = json!({ "kind": "status", "entry": { "done": true } });
+    let _ = Command::new(me.with_file_name("dispatch-core"))
+        .args(["call", "run.record", &status.to_string()])
+        .output();
 }
 
 fn commit(message: &str) {
@@ -176,6 +213,9 @@ fn one_shot(args: &[String], script: &Value) {
         if let Some(m) = step["commit"].as_str() {
             commit(m);
         }
+    }
+    if review.is_none() {
+        state_done(script, &steps);
     }
     if review.is_none()
         && let Some(why) = script["fail"].as_str()
