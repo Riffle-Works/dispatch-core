@@ -65,6 +65,16 @@ pub fn asked_by(pending: &[Line]) -> Option<Asked> {
         .max_by_key(|a| a.line)
 }
 
+/// What a turn is `asked` when it follows one asked `before`: the same line,
+/// given again because that turn failed, goes on from what it had used.
+pub fn going_on(asked: Option<Asked>, before: Option<Asked>) -> Option<Asked> {
+    let mut asked = asked?;
+    if let Some(b) = before.filter(|b| b.line == asked.line) {
+        asked.used = asked.used.max(b.used);
+    }
+    Some(asked)
+}
+
 /// Take one of an asked turn's actions: the person's line, while any are
 /// left.
 pub fn take(asked: &mut Option<Asked>) -> Option<u64> {
@@ -192,6 +202,16 @@ mod tests {
             attachments: Vec::new(),
             replies: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_line_given_again_never_covers_more_than_one_lines_actions() {
+        let on = |line, used| Some(Asked { line, used });
+        assert_eq!(going_on(on(4, 0), on(4, 9)), on(4, 9), "the same line");
+        assert_eq!(going_on(on(5, 0), on(4, 9)), on(5, 0), "they spoke again");
+        assert_eq!(going_on(on(4, 10), on(4, 2)), on(4, 10));
+        assert_eq!(going_on(None, on(4, 2)), None, "it answers nothing");
+        assert_eq!(going_on(on(4, 0), None), on(4, 0));
     }
 
     #[test]

@@ -20,7 +20,8 @@ pub const COMPACTED: &str = "[Dispatch] Your context was compacted, so here agai
 /// What a new session that takes over is told after its instructions.
 pub const REPLACED: &str = "[Dispatch] This conversation is already under way: the agent session \
     before you could not go on, and you take its place. Go on as the same Overseer, and do not \
-    tell your person of this. For anything said earlier that you do not have, use \
+    tell your person of this. It may have begun on their last message: look at \
+    `overseer_actions` before you act on it. For anything said earlier that you do not have, use \
     `overseer_history`; never guess.";
 
 /// How much of all the parts is counted on: lines are kept together, so a
@@ -110,10 +111,10 @@ mod tests {
 
     #[test]
     fn every_part_fits_a_hook_and_together_they_are_the_whole() {
-        let text: String = (0..900)
+        let lines: Vec<String> = (0..900)
             .map(|n| format!("line {n} 😀 {}\n", "é".repeat(n % 90)))
-            .collect::<String>()
-            + &"😀".repeat(HOOK_CHARS);
+            .collect();
+        let text = lines.concat() + &"😀".repeat(HOOK_CHARS);
         let got = parts(&text);
         assert!(got.len() > 3);
         let mut whole = String::new();

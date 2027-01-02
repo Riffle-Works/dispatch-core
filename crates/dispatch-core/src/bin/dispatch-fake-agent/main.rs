@@ -30,7 +30,8 @@
 //! `{"commit"}` or `{"sleepMs"}`.
 //! `heard` is a file it adds a JSON line to for each thing it is told
 //! around a compaction: `{"event", "text"}`. `lostSession` has it find no
-//! session to resume, as when its file is gone.
+//! session to resume, as when its file is gone. `summary` is what Codex
+//! answers `exec` with, the kinds of its events in order.
 //! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
@@ -177,6 +178,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "app-server") {
         codex::run(&script());
+    } else if args.get(1).is_some_and(|a| a == "exec") {
+        codex::summarize(&script());
     } else if args.iter().any(|a| a == "--output-format") {
         claude::run(&args, script);
     } else {

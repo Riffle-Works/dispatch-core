@@ -313,7 +313,7 @@ fn prepare(
         replace(w, &mut c, &why)?;
     }
     let mut spec = store::spec(w.conn(), id)?;
-    spec.asked = consent::asked_by(&pending);
+    spec.asked = consent::going_on(consent::asked_by(&pending), spec.asked);
     spec.images = super::attach::images(
         pending
             .iter()

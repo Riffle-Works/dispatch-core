@@ -2,10 +2,10 @@
 //! not go on: the conversation's own agent reads all that was said, whole,
 //! and writes it, with no tools, settings or servers of anyone's.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -14,6 +14,19 @@ use super::overseer_hook::KEEP;
 
 /// How long one stretch of a conversation may take to summarize.
 const LONGEST: Duration = Duration::from_mins(5);
+/// What Codex is started without, so that nothing can run a command, reach a
+/// service or load anyone's extensions. Its other tools cannot be turned
+/// off, so an answer that used any is thrown away ([`codex_said`]).
+const CODEX_OFF: &[&str] = &[
+    "shell_tool",
+    "unified_exec",
+    "code_mode_host",
+    "apps",
+    "plugins",
+    "browser_use",
+    "computer_use",
+    "hooks",
+];
 /// What the new session is told when no summary could be written.
 const NONE: &str = "No summary of what came before could be written. `overseer_history` has \
     every message: read it before you say you do not remember.";
@@ -84,6 +97,10 @@ fn argv(codex: bool, model: Option<&str>) -> Vec<String> {
             "--skip-git-repo-check",
             "--sandbox",
             "read-only",
+            "--web-search",
+            "disabled",
+            "--no-subagents",
+            "--json",
         ]
     } else {
         &[
@@ -107,28 +124,49 @@ fn argv(codex: bool, model: Option<&str>) -> Vec<String> {
         argv.extend(["--model".into(), model.to_owned()]);
     }
     if codex {
+        for feature in CODEX_OFF {
+            argv.extend(["--disable".into(), (*feature).to_owned()]);
+        }
         argv.push("-".into());
     }
     argv
 }
 
-/// What the agent answered: Codex prints it, Claude Code says it in JSON
-/// with what it cost.
-fn answer(codex: bool, out: &str) -> Result<(String, f64), String> {
-    let (text, usd) = if codex {
-        (out.trim().to_owned(), 0.0)
-    } else {
-        let v: Value = serde_json::from_str(out.trim()).map_err(|e| e.to_string())?;
-        let said = v["result"].as_str().unwrap_or_default().trim().to_owned();
-        if v["is_error"] != false {
-            return Err(said);
-        }
-        (said, v["total_cost_usd"].as_f64().unwrap_or(0.0).max(0.0))
-    };
-    if text.is_empty() {
-        return Err("it said nothing".into());
+/// Claude Code's one result: what it said and what it cost.
+fn claude_said(out: impl BufRead) -> Result<(String, f64), String> {
+    let v: Value = serde_json::from_reader(out).map_err(|e| e.to_string())?;
+    let said = v["result"].as_str().unwrap_or_default().trim().to_owned();
+    if v["is_error"] != false {
+        return Err(said);
     }
-    Ok((text, usd))
+    Ok((said, v["total_cost_usd"].as_f64().unwrap_or(0.0).max(0.0)))
+}
+
+/// The last thing Codex said, from its events as they come. The first sign
+/// of a tool ends it: words in the conversation must not get it to act.
+fn codex_said(out: impl BufRead) -> Result<(String, f64), String> {
+    let mut said = String::new();
+    for line in out.lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        let Ok(event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if event["type"] == "turn.failed" {
+            return Err("its turn failed".into());
+        }
+        let item = &event["item"];
+        match item["type"].as_str() {
+            Some("agent_message") => {
+                item["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .clone_into(&mut said);
+            }
+            None | Some("reasoning" | "error") => {}
+            Some(tool) => return Err(format!("it used a tool ({tool})")),
+        }
+    }
+    Ok((said.trim().to_owned(), 0.0))
 }
 
 /// Ask the conversation's agent once.
@@ -163,39 +201,33 @@ fn once(spec: &Value, prompt: &str) -> Result<(String, f64), String> {
     let stdout = child.stdout.take();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut out = String::new();
-        if let Some(mut stdout) = stdout {
-            let _ = stdout.read_to_string(&mut out);
-        }
-        let _ = tx.send(out);
+        let answer = stdout.map(BufReader::new).map_or_else(
+            || Err("it said nothing".to_owned()),
+            |out| {
+                if codex {
+                    codex_said(out)
+                } else {
+                    claude_said(out)
+                }
+            },
+        );
+        let _ = tx.send(answer);
     });
-    let began = Instant::now();
-    let ended = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if began.elapsed() < LONGEST => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            _ => break None,
-        }
-    };
-    let Some(status) = ended else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err("it took too long".into());
-    };
-    let out = rx
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|_| "it said nothing".to_owned())?;
-    if !status.success() {
-        return Err(answer(codex, &out).map_or_else(|e| e, |_| format!("it exited with {status}")));
+    let answer = rx
+        .recv_timeout(LONGEST)
+        .unwrap_or_else(|_| Err("it took too long".into()));
+    // It has said all it will, or must be stopped.
+    let _ = child.kill();
+    let _ = child.wait();
+    match answer {
+        Ok((text, _)) if text.is_empty() => Err("it said nothing".into()),
+        answer => answer,
     }
-    answer(codex, &out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{answer, argv, ask};
+    use super::{CODEX_OFF, argv, ask, claude_said, codex_said};
 
     #[test]
     fn the_summarizer_has_nothing_to_act_with() {
@@ -211,6 +243,10 @@ mod tests {
             codex.contains(&"--ignore-user-config".to_owned()),
             "no servers"
         );
+        for feature in CODEX_OFF {
+            let off = ["--disable".to_owned(), (*feature).to_owned()];
+            assert!(codex.windows(2).any(|w| w == off), "{feature}");
+        }
         assert_eq!(codex.last().unwrap(), "-", "the prompt comes on stdin");
     }
 
@@ -228,10 +264,33 @@ mod tests {
     #[test]
     fn only_an_answer_that_worked_is_a_summary() {
         let ok = r#"{"is_error":false,"result":"S","total_cost_usd":0.5}"#;
-        assert_eq!(answer(false, ok), Ok(("S".into(), 0.5)));
-        assert!(answer(false, r#"{"is_error":true,"result":"no"}"#).is_err());
-        assert!(answer(false, r#"{"is_error":false,"result":" "}"#).is_err());
-        assert_eq!(answer(true, "S\n"), Ok(("S".into(), 0.0)));
-        assert!(answer(true, "").is_err());
+        assert_eq!(claude_said(ok.as_bytes()), Ok(("S".into(), 0.5)));
+        assert!(claude_said(&br#"{"is_error":true,"result":"no"}"#[..]).is_err());
+        assert!(claude_said(&b""[..]).is_err());
+    }
+
+    #[test]
+    fn a_codex_summary_that_used_any_tool_is_thrown_away() {
+        let said = |items: &[&str]| {
+            let lines: Vec<String> = items
+                .iter()
+                .map(|i| format!(r#"{{"type":"item.started","item":{i}}}"#))
+                .collect();
+            codex_said(lines.join("\n").as_bytes())
+        };
+        let first = r#"{"type":"agent_message","text":"Reading."}"#;
+        let last = r#"{"type":"agent_message","text":"S"}"#;
+        assert_eq!(said(&[first, last]), Ok(("S".into(), 0.0)));
+        for tool in [
+            "tool_call",
+            "command_execution",
+            "web_search",
+            "mcp_tool_call",
+            "new",
+        ] {
+            let used = format!(r#"{{"type":"{tool}"}}"#);
+            assert!(said(&[first, &used, last]).is_err(), "{tool}");
+        }
+        assert!(codex_said(&br#"{"type":"turn.failed"}"#[..]).is_err());
     }
 }

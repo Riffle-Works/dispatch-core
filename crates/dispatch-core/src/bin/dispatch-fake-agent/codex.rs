@@ -28,6 +28,32 @@ fn ask(
     false
 }
 
+/// Answer `codex exec --json` once: each of `summary`'s items.
+pub fn summarize(script: &Value) {
+    for item in script["summary"].as_array().into_iter().flatten() {
+        emit(&json!({ "type": "item.completed", "item": item }));
+    }
+}
+
+/// Each model call's usage. `total` grows over the thread; `last` is each
+/// call alone.
+fn usage(script: &Value, thread: &str) {
+    let mut calls = super::calls(script);
+    if calls.is_empty() {
+        calls.push(1000);
+    }
+    let mut total = 0;
+    for tokens in calls {
+        total += tokens + 50;
+        let last = json!({ "inputTokens": tokens, "cachedInputTokens": tokens / 2,
+            "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
+        emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
+            "threadId": thread, "turnId": "turn-1", "tokenUsage": {
+            "total": { "totalTokens": total }, "last": last,
+            "modelContextWindow": script["window"] } } }));
+    }
+}
+
 /// The thread's context was compacted in `turn`.
 fn compacted(turn: &str) {
     emit(
@@ -45,6 +71,10 @@ pub fn run(script: &Value) {
         let id = msg["id"].clone();
         match msg["method"].as_str() {
             Some("initialize") => emit(&json!({ "id": id, "result": { "userAgent": "fake" } })),
+            Some("thread/resume") if script["lostSession"] == true => {
+                emit(&json!({ "id": id, "error": { "code": -32600,
+                    "message": "no rollout found for thread id 01a2" } }));
+            }
             Some("thread/start" | "thread/resume") => {
                 super::record(script, &msg["params"]["config"]);
                 if let Some(t) = msg["params"]["threadId"].as_str() {
@@ -118,21 +148,7 @@ pub fn run(script: &Value) {
                         commit(m);
                     }
                 }
-                let mut calls = super::calls(script);
-                if calls.is_empty() {
-                    calls.push(1000);
-                }
-                // `total` grows over the thread; `last` is each call alone.
-                let mut total = 0;
-                for tokens in calls {
-                    total += tokens + 50;
-                    let last = json!({ "inputTokens": tokens, "cachedInputTokens": tokens / 2,
-                        "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
-                    emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
-                        "threadId": thread, "turnId": "turn-1", "tokenUsage": {
-                        "total": { "totalTokens": total }, "last": last,
-                        "modelContextWindow": script["window"] } } }));
-                }
+                usage(script, &thread);
                 let failed = review.is_none() && script["fail"].is_string();
                 let turn = if failed {
                     json!({ "id": "turn-1", "status": "failed", "error": { "message": script["fail"] } })

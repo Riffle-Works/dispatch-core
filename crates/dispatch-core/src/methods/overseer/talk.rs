@@ -382,9 +382,8 @@ mod tests {
             "{fresh}"
         );
         let report = turn_prompt(
-            false,
-            "PROJECTS",
             None,
+            false,
             &[line(3, "report", "Session t3 ended.")],
             false,
         );
@@ -394,13 +393,7 @@ mod tests {
         );
         let resumed = turn_prompt(None, false, &pending[1..], false);
         assert_eq!(resumed, "hi");
-        let woken = turn_prompt(
-            false,
-            "",
-            None,
-            &[line(4, "report", "Run r-1 failed.")],
-            true,
-        );
+        let woken = turn_prompt(None, false, &[line(4, "report", "Run r-1 failed.")], true);
         assert!(woken.starts_with(WOKEN), "{woken}");
         assert!(!instructions().contains("Nobody has spoken"));
         let job = instructions();

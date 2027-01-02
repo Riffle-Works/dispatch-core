@@ -117,6 +117,10 @@ codex-cli 0.180.0 (`app-server`, gpt-6-luna) on throwaway conversations.
   `compact_prompt` shapes it could not be seen.
 - A compaction that fails fails its turn: `Error running remote compact task`.
   A missing thread refuses `thread/resume`: `no rollout found for thread id`.
+- `codex exec --sandbox read-only` still runs shell commands that read. With
+  `shell_tool`, `unified_exec` and `code_mode_host` off it refused them, but
+  some tools stay offered. So a summary is taken from `--json` events and thrown
+  away at the first tool item.
 - Hooks passed in `config.hooks` do run, and would inject like Claude Code's, but
   only with `bypass_hook_trust`, which also runs every hook the person has not
   approved. Dispatch does not use it.

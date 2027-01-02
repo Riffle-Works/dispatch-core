@@ -449,6 +449,13 @@ team-core drops server → line   seq 5040  lead = alice-mbp
 With one person and several machines, the project's home core does the naming.
 With one machine there is nothing to name.
 
+**One conversation.** An Overseer conversation stays on one agent session, which
+compacts its own context. After each compaction the core tells the agent again
+what it keeps itself: open work, unanswered questions, grants in force and the
+latest messages whole. Every message stays in the core, where the Overseer can
+search its own conversation. Grants made in it end when its context is compacted
+or replaced; the person is told only then.
+
 **What stays human.** Today's gates carry over: an Overseer action that today
 needs a person's approval still asks its own operator first. What the person
 asks for in their own words is their approval: an action the Overseer takes in

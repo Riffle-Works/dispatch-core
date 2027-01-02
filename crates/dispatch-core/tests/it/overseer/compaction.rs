@@ -290,6 +290,51 @@ fn a_new_session_that_cannot_go_on_either_says_so_and_stops() {
 }
 
 #[test]
+fn a_message_given_again_does_not_cover_more_than_one_messages_actions() {
+    let make = |n: u32| {
+        json!({ "mcp": "overseer_create_task",
+            "arguments": { "project": "p", "title": format!("Part {n}") } })
+    };
+    let t = Talk::new("claude", &json!({}));
+    t.say("hello");
+    let steps: Vec<Value> = (0..6).map(make).collect();
+    // It makes six, cannot go on, and the session after it makes six more.
+    t.now(&json!({ "work": steps, "fail": "Prompt is too long" }));
+    let got = t.say("make the parts");
+    assert_eq!(got["conversation"]["generation"], 2, "{}", text(&got));
+    let actions = t.repo.call("overseer.actions", &json!({}));
+    let count = |state: &str| {
+        let all = actions["actions"].as_array().unwrap();
+        all.iter().filter(|a| a["state"] == state).count()
+    };
+    assert_eq!((count("done"), count("queued")), (10, 2), "{actions}");
+}
+
+#[test]
+fn a_codex_thread_that_is_gone_is_replaced_from_a_summary_no_tool_had_a_part_in() {
+    for (tool, told) in [
+        (false, "THE SUMMARY"),
+        (true, "No summary of what came before"),
+    ] {
+        let t = Talk::new("codex", &json!({}));
+        t.say(&format!("Call it Heron. {}", "a".repeat(15_000)));
+        t.say(&format!("Ship on Tuesday. {}", "b".repeat(15_000)));
+        let mut items = vec![json!({ "type": "agent_message", "text": "THE SUMMARY" })];
+        if tool {
+            items.insert(0, json!({ "type": "command_execution" }));
+        }
+        t.heard("turn");
+        t.now(&json!({ "lostSession": true, "summary": items }));
+        let got = t.say("go on");
+        assert_eq!(got["conversation"]["generation"], 2, "{}", text(&got));
+        assert!(!text(&got).contains("[error]"), "{}", text(&got));
+        let turn = t.heard("turn").remove(0);
+        assert!(turn.contains(told), "{turn}");
+        assert!(turn.ends_with("Your person now says:\ngo on"), "{turn}");
+    }
+}
+
+#[test]
 fn a_full_codex_thread_is_compacted_and_told_before_its_next_turn() {
     let t = Talk::new("codex", &json!({ "calls": [160_000], "window": 200_000 }));
     let first = t.say("hello");
