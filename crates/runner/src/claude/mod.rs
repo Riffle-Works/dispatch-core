@@ -248,8 +248,9 @@ pub fn parse(line: &str) -> Vec<Out> {
             let why = msg["compact_error"]
                 .as_str()
                 .unwrap_or("it did not say why");
-            // Skipped is not failed: there was nothing to do, or it was told not to.
-            if why.starts_with("skipped") {
+            // Skipped, too short to compact or interrupted: the session is
+            // as good as it was.
+            if why.starts_with("skipped") || ["too_few_groups", "aborted"].contains(&why) {
                 return Vec::new();
             }
             vec![Out::CompactFailed(why.to_owned())]

@@ -332,7 +332,7 @@ fn a_pattern_that_matches_no_file_never_stops_an_agents_command() {
 }
 
 #[test]
-fn a_compaction_and_one_that_failed_are_told_apart_from_one_skipped() {
+fn a_compaction_and_one_that_failed_are_told_apart_from_one_not_needed() {
     let done = r#"{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"auto","pre_tokens":58064}}"#;
     let compacted = Out::Compacted {
         thread: None,
@@ -350,7 +350,9 @@ fn a_compaction_and_one_that_failed_are_told_apart_from_one_skipped() {
         status("API Error: 500"),
         vec![Out::CompactFailed("API Error: 500".into())]
     );
-    assert_eq!(status("skipped: nothing to compact"), vec![]);
+    for fine in ["skipped: nothing to compact", "too_few_groups", "aborted"] {
+        assert_eq!(status(fine), vec![], "{fine}: the session goes on");
+    }
     let working = r#"{"type":"system","subtype":"status","status":"compacting"}"#;
     assert_eq!(parse(working), vec![]);
 }
