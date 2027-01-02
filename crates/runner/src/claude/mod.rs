@@ -91,6 +91,12 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
         },
         "disableSkillShellExecution": true,
     });
+    if !s.overseer {
+        // A run saves nothing to its person's Claude memory: the write is
+        // outside its worktree, and would hold a finished run for an answer.
+        settings["autoMemoryEnabled"] = Value::from(false);
+        settings["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = Value::from("1");
+    }
     if let Some(file) = s.shell_env {
         settings["env"]["CLAUDE_ENV_FILE"] = Value::from(file);
     }

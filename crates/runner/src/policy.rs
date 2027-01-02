@@ -36,6 +36,8 @@ pub struct Call<'a> {
     pub scratchpad: Option<&'a Path>,
     /// The folder the call's shell is in, when the agent said.
     pub cwd: Option<&'a Path>,
+    /// Claude Code's config folder, whose memory no run writes.
+    pub claude_config: Option<&'a Path>,
     /// Tools a person approved for the rest of the run.
     pub approved: &'a [String],
     pub rung: u8,
@@ -207,6 +209,14 @@ pub fn decide(c: &Call<'_>) -> Decision {
             .into_iter()
             .filter(|p| crate::real::inside(c.worktree, p).is_none())
             .collect();
+        // Its person's Claude memory is never a run's, so no one is asked.
+        if let Some(config) = c.claude_config
+            && outside
+                .iter()
+                .any(|p| crate::claude_memory::holds(config, p))
+        {
+            return Decision::Deny(crate::claude_memory::DENIED.into());
+        }
         // The agent's own scratchpad is its to write, like its worktree.
         let scratch = !outside.is_empty()
             && outside

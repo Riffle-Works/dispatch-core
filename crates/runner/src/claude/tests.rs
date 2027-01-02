@@ -319,3 +319,28 @@ fn an_allowed_call_goes_on_with_the_input_put_in_its_place_and_a_denied_one_neve
     assert!(out["hookSpecificOutput"]["updatedInput"].is_null());
     assert_eq!(prompt_answer(true, "", Some(&real))["updatedInput"], real);
 }
+
+#[test]
+fn a_runs_agent_keeps_no_memory_of_its_own() {
+    // Saving one is a write outside the worktree, at the end of its work.
+    for review in [false, true] {
+        let a = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Auto,
+            resume: None,
+            model: None,
+            review,
+            overseer: false,
+            plugins: &[],
+            effort: None,
+            servers: None,
+            shell_env: None,
+        });
+        let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
+        let settings: Value = serde_json::from_str(settings).unwrap();
+        assert_eq!(settings["autoMemoryEnabled"], false);
+        // It wins over the setting, so a person's own `0` is overridden too.
+        assert_eq!(settings["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1");
+    }
+}

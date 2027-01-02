@@ -17,6 +17,7 @@ pub mod browser;
 pub mod browser_steps;
 mod checked;
 pub mod claude;
+pub mod claude_memory;
 pub mod clean_env;
 pub mod cleanup;
 pub mod codex;

@@ -10,6 +10,7 @@ fn call<'a>(tool: &'a str, input: &'a Value, stage: Stage) -> Call<'a> {
         worktree: Path::new("/w/r-1"),
         scratchpad: None,
         cwd: None,
+        claude_config: None,
         approved: &[],
         rung: 1,
     }

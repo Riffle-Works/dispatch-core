@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::connectors::disk::Places;
 use crate::model::Run;
 use crate::policy::{self, Call, Decision, GateKind, Stage};
 use crate::runtime::Runner;
@@ -195,6 +196,7 @@ pub(crate) fn decide(
     let root = PathBuf::from(&run.worktree.path);
     let input = p.input.clone();
     let cwd = folder(runner, &run, p, stage);
+    let claude_config = Places::from_env().map(|places| places.claude_dir());
     let call = Call {
         tool: &p.tool,
         input: &input,
@@ -204,6 +206,7 @@ pub(crate) fn decide(
         worktree: &root,
         scratchpad: p.scratchpad.as_deref().map(Path::new),
         cwd: cwd.as_deref(),
+        claude_config: claude_config.as_deref(),
         approved: &run.approved_tools,
         rung,
     };
