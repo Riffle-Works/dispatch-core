@@ -105,6 +105,8 @@ codex-cli 0.180.0 (`app-server`, gpt-6-luna) on throwaway conversations.
   `{compact_result: "success" | "failed", compact_error}`, then
   `system/compact_boundary` with `compact_metadata` (`trigger`, `pre_tokens`,
   `post_tokens`). One a hook blocked says `failed` with `skipped: …`.
+  A conversation too short to compact says `failed` with `too_few_groups`; its
+  session goes on as before, so Dispatch keeps it.
 - What a `PreCompact` hook prints shapes the summary. A `SessionStart` hook with
   matcher `compact` adds `additionalContext`, which the model sees and which a
   resume keeps. It runs before `compact_boundary`.
