@@ -289,6 +289,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
         worktree: &dir,
         scratchpad: p.scratchpad.as_deref().map(std::path::Path::new),
         cwd: None,
+        claude_config: None,
         approved: &approved,
         rung: 0,
     };

@@ -52,7 +52,8 @@ impl Places {
             .join(".claude.json")
     }
 
-    fn claude_dir(&self) -> PathBuf {
+    /// Claude Code's config folder.
+    pub fn claude_dir(&self) -> PathBuf {
         self.claude_config_dir
             .clone()
             .unwrap_or_else(|| self.home.join(".claude"))

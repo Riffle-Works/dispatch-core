@@ -198,6 +198,7 @@ mod tests {
                 worktree: Path::new("/w/r-1"),
                 scratchpad: None,
                 cwd: None,
+                claude_config: None,
                 approved: &[],
                 rung: 1,
             },
@@ -296,6 +297,7 @@ mod tests {
             worktree: Path::new("/w/r-1"),
             scratchpad: None,
             cwd: None,
+            claude_config: None,
             approved: &[],
             rung: 1,
         };

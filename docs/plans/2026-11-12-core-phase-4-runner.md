@@ -136,6 +136,10 @@ are in [the decision](../decisions/agent-protocols.md).
   which catches Codex's unasked edits. Other Overseers' collision reports
   stay true that way. The prompt no longer tells agents to ask before
   editing outside their writes.
+- **A run never writes its person's Claude memory.** Claude Code starts with
+  auto-memory off, and a write under its config folder's
+  `projects/*/memory` or `agent-memory` is denied without a gate
+  (`runner::claude_memory`), so it never holds a run.
 - **The rungs** (`policy.rung`): rung 3 approves tool calls; rung 4 merges
   on green. The floor (force-push, publish, repo settings, remote ref
   deletion) asks a person at every rung and mode. Tool-call approvals in
