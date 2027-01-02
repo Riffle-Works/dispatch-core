@@ -171,7 +171,9 @@ mod tests {
         )
     }
 
+    /// `p` as the system writes it: `\\` on Windows, though joined with `/`.
     fn at(p: &Path) -> String {
+        let p: PathBuf = p.components().collect();
         p.to_str().unwrap().to_owned()
     }
 
