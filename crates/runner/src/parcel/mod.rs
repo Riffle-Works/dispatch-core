@@ -14,6 +14,7 @@ mod link;
 mod pack;
 pub mod place;
 pub mod talk;
+mod trust;
 pub mod unpack;
 
 use std::path::PathBuf;

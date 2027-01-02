@@ -271,8 +271,10 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "run.import",
             "Go on with a run from another computer, from the file `run.export` wrote.\n\n\
              Its agent goes on here, in its conversation, under this computer's own sign-in, \
-             which may be another account. Its project is found by its repo, or cloned. Its \
-             task is the same one where both share a board, else a new one.",
+             which may be another account. Its project is found by its repo, and has to be here \
+             already. Its task is the same one where both share a board, else a new one. Its \
+             code is run here, by its agent and by the project's checks, so open only a file \
+             you trust.",
             move |ctx, p: ImportParams| import(&r, ctx, p),
         )
         .positional(&["file"])
@@ -336,7 +338,7 @@ fn between(table: &mut MethodTable, runner: &Arc<Runner>) {
         "For `run.move`: find a run's project here, or clone it, before the run stops.",
         move |ctx, p: Whence| {
             person(ctx)?;
-            let project = project_here(&r, ctx.kernel, &p.source, &p.been)?;
+            let project = project_here(&r, ctx.kernel, &p.source, &p.been, true)?;
             Ok(Found { project })
         },
     ));

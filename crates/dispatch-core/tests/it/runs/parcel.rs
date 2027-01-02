@@ -149,7 +149,8 @@ fn a_run_out_of_usage_goes_on_on_another_computer_and_comes_back() {
     let back = mac.call("run.import", &json!({ "file": home }));
     assert_eq!(back["task"], task.as_str(), "its own task");
     assert_eq!(back["worktree"]["branch"], failed["worktree"]["branch"]);
-    assert_eq!(back["state"], "ready", "a resting run rests: {back}");
+    assert_eq!(back["state"], "checking", "checked here again: {back}");
+    mac.wait_state(back["id"].as_str().unwrap(), "ready");
     let wt = back["worktree"]["path"].as_str().unwrap();
     assert_eq!(
         git(Path::new(wt), &["log", "-2", "--format=%s"]),
@@ -191,6 +192,91 @@ fn a_run_is_not_written_over_a_file_or_taken_from_a_broken_one() {
     assert_eq!(mac.run(&id)["state"], "failed", "nothing stopped");
     let why = mac.refused("run.import", &json!({ "file": taken }));
     assert!(why.contains("not a whole run file"), "{why}");
+}
+
+/// The run file at `from`, said otherwise by whoever made it.
+fn forged(from: &str, change: impl FnOnce(&mut runner::parcel::Manifest)) -> String {
+    let (mut manifest, parts) = runner::parcel::file::read(&std::fs::read(from).unwrap()).unwrap();
+    change(&mut manifest);
+    let to = format!("{from}.forged");
+    std::fs::write(&to, runner::parcel::file::write(&manifest, &parts).unwrap()).unwrap();
+    to
+}
+
+#[test]
+fn a_file_brings_no_repo_and_no_say_over_how_its_run_goes_on() {
+    let mac = computer(None, &json!({}));
+    let pc = computer(Some(&mac), &json!({ "fail": "stop here" }));
+    let stranger = computer(None, &json!({}));
+    let task = mac.task("From someone", &["src/**"]);
+    let bypass = json!({ "mode": "bypassPermissions" });
+    let id = mac.start(&task, "claude", &out_of_usage(), &bypass);
+    mac.wait_state(&id, "failed");
+    let shelf = tempfile::tempdir().unwrap();
+    let file = export(&mac, &id, shelf.path());
+    let runs = |on: &Repo| on.call("run.list", &json!({ "all": true }))["runs"].clone();
+
+    // Its repo is named, never fetched.
+    let before = stranger.call("project.list", &json!({}));
+    let why = stranger.refused("run.import", &json!({ "file": file }));
+    assert!(
+        why.contains("is not here") && why.contains(mac.origin.to_str().unwrap()),
+        "{why}"
+    );
+    assert_eq!(stranger.call("project.list", &json!({})), before);
+
+    // An agent that cannot ask does not start on the file's word.
+    let silent = forged(&file, |m| {
+        m.run.agent = "gemini".into();
+        m.run.adapter = runner::model::Adapter::OneShot;
+    });
+    let why = pc.refused("run.import", &json!({ "file": silent }));
+    assert!(why.contains("cannot ask before it acts"), "{why}");
+
+    // It makes no branch but a run's own.
+    let main = forged(&file, |m| m.run.worktree.branch = "main".into());
+    let why = pc.refused("run.import", &json!({ "file": main }));
+    assert!(why.contains("not a run's own"), "{why}");
+    assert_eq!(runs(&pc), json!([]), "nothing started");
+
+    // What its agent can do, where its work starts and what was found in it
+    // are worked out here.
+    let passed_off = forged(&file, |m| {
+        m.run.worktree.base_sha = "--output=/tmp/out".into();
+        m.run.verdict = Some("nothing to fix".into());
+        m.run.adapter = runner::model::Adapter::OneShot;
+        m.run.merging = Some(m.head.clone());
+    });
+    let came = pc.call("run.import", &json!({ "file": passed_off, "fresh": true }));
+    assert_eq!(came["adapter"], "claude", "{came}");
+    assert_eq!(came["mode"], "auto", "{came}");
+    assert!(came["merging"].is_null(), "{came}");
+    assert!(came["verdict"].is_null(), "{came}");
+    assert_eq!(
+        came["worktree"]["baseSha"],
+        git(&mac.dir, &["rev-parse", "main"]),
+        "{came}"
+    );
+}
+
+#[test]
+fn a_file_that_sets_up_programs_for_its_agent_needs_its_persons_trust() {
+    let mac = computer(None, &json!({}));
+    let pc = computer(Some(&mac), &json!({ "fail": "stop here" }));
+    let task = mac.task("Hooks", &[".claude/**"]);
+    let script = json!({
+        "work": [{ "write": ".claude/settings.json", "content": "{}\n" }],
+        "fail": "stop here",
+    });
+    let bypass = json!({ "mode": "bypassPermissions" });
+    let id = mac.start(&task, "claude", &script, &bypass);
+    mac.wait_state(&id, "failed");
+    let shelf = tempfile::tempdir().unwrap();
+    let file = export(&mac, &id, shelf.path());
+    let why = pc.refused("run.import", &json!({ "file": file }));
+    assert!(why.contains(".claude/settings.json"), "{why}");
+    let trusted = json!({ "file": file, "mode": "bypassPermissions" });
+    assert_eq!(pc.call("run.import", &trusted)["mode"], "bypassPermissions");
 }
 
 #[test]
