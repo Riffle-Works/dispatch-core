@@ -65,6 +65,19 @@ pub fn asked_by(pending: &[Line]) -> Option<Asked> {
         .max_by_key(|a| a.line)
 }
 
+/// Set what `spec`'s next turn, handing the agent `pending`, is asked. A
+/// line given again because its turn failed goes on from what it had used,
+/// whatever turns came between.
+pub fn next_turn(spec: &mut store::Spec, pending: &[Line]) {
+    spec.last_asked = spec.asked.or(spec.last_asked);
+    spec.asked = asked_by(pending).map(|mut a| {
+        if let Some(b) = spec.last_asked.filter(|b| b.line == a.line) {
+            a.used = a.used.max(b.used);
+        }
+        a
+    });
+}
+
 /// Take one of an asked turn's actions: the person's line, while any are
 /// left.
 pub fn take(asked: &mut Option<Asked>) -> Option<u64> {
@@ -192,6 +205,25 @@ mod tests {
             attachments: Vec::new(),
             replies: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_line_given_again_never_covers_more_than_one_lines_actions() {
+        let mut spec = store::Spec::default();
+        let said = [line(4, "user")];
+        next_turn(&mut spec, &said);
+        for _ in 0..9 {
+            assert_eq!(take(&mut spec.asked), Some(4));
+        }
+        next_turn(&mut spec, &said);
+        assert_eq!(spec.asked.unwrap().used, 9, "its turn failed");
+        next_turn(&mut spec, &[line(5, "report")]);
+        assert_eq!(spec.asked, None, "a turn of Dispatch's own");
+        next_turn(&mut spec, &[line(4, "user"), line(6, "report")]);
+        assert_eq!(take(&mut spec.asked), Some(4));
+        assert_eq!(take(&mut spec.asked), None, "ten in all");
+        next_turn(&mut spec, &[line(7, "user")]);
+        assert_eq!(spec.asked.unwrap().used, 0, "they spoke again");
     }
 
     #[test]

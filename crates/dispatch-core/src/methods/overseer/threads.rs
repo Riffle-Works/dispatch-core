@@ -1,7 +1,7 @@
-//! What is still open in a conversation when it rolls over: the work it
-//! made or started that is not finished, and what its person was asked and
-//! has not answered. Read from what the core keeps, not from the agent's
-//! words, so a fresh session goes on knowing it.
+//! What is still open in a conversation: the work it made or started that
+//! is not finished, and what its person was asked and has not answered.
+//! Read from what the core keeps, not from the agent's words, so an agent
+//! whose context was compacted or replaced goes on knowing it.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -11,15 +11,15 @@ use kernel::methods::{Caller, Transport};
 use kernel::rpc::RpcError;
 
 use super::act_api::{self, MadeIn};
+use super::scope;
 use super::store::{self, Line};
 use super::words::one_line;
-use super::{rollover, scope};
 use crate::methods::project;
 use crate::methods::task::refs::TaskRef;
 
-/// The most unfinished work a recap lists, newest first.
+/// The most unfinished work listed, newest first.
 const MOST_WORK: usize = 40;
-/// How much of a question a recap shows.
+/// How much of a question is shown.
 const ASKED_CHARS: usize = 300;
 
 /// What is still open.
@@ -31,21 +31,18 @@ pub struct Open {
     pub asked: Vec<String>,
 }
 
-/// What `id`'s fresh session is told is still open; empty when it does not
-/// roll over. Read before the turn's write, since it reads the boards. A
-/// recap without it still stands, so failing to read it is only logged.
-pub fn at_rollover(kernel: &Kernel, id: &str) -> Result<String, RpcError> {
-    let c = kernel.read(|conn| store::find(conn, id))?;
-    if !rollover::due(&c) {
-        return Ok(String::new());
-    }
-    Ok(match gather(kernel, id) {
+/// What `id`'s agent is told is still open. What cannot be read is said to
+/// be unknown, never left out as if there were nothing.
+pub fn open_in(kernel: &Kernel, id: &str) -> String {
+    match gather(kernel, id) {
         Ok(open) => words(&open),
         Err(e) => {
             crate::server::log(&format!("overseer {id}: what is open: {}", e.message));
-            String::new()
+            "What is still open could not be read: `overseer_actions` has what you made, and \
+             `overseer_attention` what waits."
+                .to_owned()
         }
-    })
+    }
 }
 
 /// Work as the conversation made it: a task, and the runs it started on it.
@@ -178,7 +175,7 @@ fn unanswered(lines: &[Line]) -> Vec<String> {
     asked
 }
 
-/// `open` as the recap says it; empty when nothing is.
+/// `open` in words; nothing open is said too, so it is not guessed at.
 pub fn words(open: &Open) -> String {
     let mut out = Vec::new();
     if !open.work.is_empty() {
@@ -199,6 +196,11 @@ pub fn words(open: &Open) -> String {
                 .iter()
                 .map(|a| format!("- \"{}\"", a.replace('"', "'"))),
         );
+    }
+    if out.is_empty() {
+        return "Nothing from this conversation is unfinished, and nothing your person was \
+                asked waits."
+            .to_owned();
     }
     out.join("\n")
 }
@@ -264,8 +266,8 @@ mod tests {
     }
 
     #[test]
-    fn open_work_past_the_most_is_counted_and_nothing_open_says_nothing() {
-        assert_eq!(words(&Open::default()), "");
+    fn open_work_past_the_most_is_counted_and_nothing_open_is_said() {
+        assert!(words(&Open::default()).starts_with("Nothing from this"));
         let open = Open {
             work: (0..MOST_WORK + 3).map(|n| format!("APP-{n}")).collect(),
             asked: vec!["Merge \"it\"?".into()],

@@ -25,7 +25,13 @@
 //! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
 //! and say what it answered), `{"core", "params"}` (call a core method
 //! with `dispatch-core call` as this session and say what came of it),
+//! `{"compact"}` (compact the context: `true`, `"deaf"` to hear none of
+//! what Dispatch keeps, or `"failed"`),
 //! `{"commit"}` or `{"sleepMs"}`.
+//! `heard` is a file it adds a JSON line to for each thing it is told
+//! around a compaction: `{"event", "text"}`. `lostSession` has it find no
+//! session to resume, as when its file is gone. `summary` is what Codex
+//! answers `exec` with, the kinds of its events in order.
 //! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
@@ -45,6 +51,20 @@ fn script() -> Value {
 fn record(script: &Value, what: &Value) {
     if let Some(path) = script["record"].as_str() {
         let _ = std::fs::write(path, what.to_string());
+    }
+}
+
+/// Add what the agent was told at `event` to the script's `heard` file.
+fn heard(script: &Value, event: &str, text: &str) {
+    let Some(path) = script["heard"].as_str() else {
+        return;
+    };
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path);
+    if let Ok(mut file) = file {
+        let _ = writeln!(file, "{}", json!({ "event": event, "text": text }));
     }
 }
 
@@ -158,6 +178,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "app-server") {
         codex::run(&script());
+    } else if args.get(1).is_some_and(|a| a == "exec") {
+        codex::summarize(&script());
     } else if args.iter().any(|a| a == "--output-format") {
         claude::run(&args, script);
     } else {

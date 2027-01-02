@@ -120,6 +120,7 @@ impl Modules {
             dir: paths.dir.join("overseer"),
             homes: homes.clone(),
             warm: std::sync::Mutex::default(),
+            told: std::sync::Mutex::default(),
         });
         let links = Links::new(&paths.dir);
         let discord = Arc::new(crate::discord::Discord::new(
@@ -172,6 +173,7 @@ impl Modules {
             dir: scratch.join("overseer"),
             homes: homes.clone(),
             warm: std::sync::Mutex::default(),
+            told: std::sync::Mutex::default(),
         });
         let links = Links::new(Path::new(&scratch));
         let discord = Arc::new(crate::discord::Discord::new(
@@ -289,6 +291,7 @@ pub fn table_with(homes: Arc<Homes>) -> MethodTable {
         dir: modules.overseer.dir.clone(),
         homes: homes.clone(),
         warm: std::sync::Mutex::default(),
+        told: std::sync::Mutex::default(),
     });
     modules.homes = homes;
     table_for(&modules)

@@ -1,82 +1,73 @@
-//! Rolling a conversation over to a fresh agent session: when its context
-//! is full enough, which grants that ends, and the recap the fresh session
-//! starts from. It is routine, so the person is told only of grants that
-//! ended. Values in, values out, but for reading the grants.
+//! What ends when an agent's context is compacted or replaced, and what it
+//! hears again of the conversation: the grants that ended, which are all
+//! the person is told, and the latest lines. Values in, values out, but for
+//! reading the grants.
 
 use kernel::rpc::RpcError;
 use rusqlite::Connection;
 
+use super::history::{line_said, width};
 use super::policy::{self, Kind, Mode};
 use super::scope::Scope;
 use super::store::{Conversation, Line};
-use super::talk::said_with_files;
 use super::words::one_line;
 
 /// The context window of a model whose agent has not said how large it is:
 /// the smallest of those the Overseer runs on.
 const UNKNOWN_WINDOW: u64 = 200_000;
-/// How much of a recap its lines may fill, in characters.
-const RECAP_CHARS: usize = 24_000;
+/// How much of what an agent is told again its latest lines may fill.
+pub const RECAP_CHARS: usize = 24_000;
 
-/// How full a context may be before the next turn starts a fresh session:
-/// three quarters of the window its agent reported. The rest is room for
-/// that turn, and keeps clear of where the agents compact on their own.
-pub fn limit(window: Option<u64>) -> u64 {
-    window.filter(|w| *w > 0).unwrap_or(UNKNOWN_WINDOW) / 4 * 3
+/// Whether Codex compacts `c` before its next turn: at three quarters of its
+/// window. Left to itself it compacts inside a turn, where what Dispatch
+/// tells it comes too late for that turn. Claude Code needs no such help.
+pub fn compacts_first(c: &Conversation) -> bool {
+    let window = c.context_window.filter(|w| *w > 0);
+    c.agent == "codex"
+        && c.agent_session.is_some()
+        && c.context_tokens >= window.unwrap_or(UNKNOWN_WINDOW) / 4 * 3
 }
 
-/// Whether `c` starts a fresh agent session before its next turn.
-pub fn due(c: &Conversation) -> bool {
-    c.context_tokens >= limit(c.context_window)
-}
-
-/// What a fresh session starts from: what is still `open` (see `threads`),
-/// then the latest lines between the person and the Overseer, each whole,
-/// as many as fit. Lines the agent has not heard come after it, in the
-/// turn's own words.
-pub fn recap(lines: &[Line], open: &str) -> String {
-    let said: Vec<String> = lines
+/// The latest lines between the person and the Overseer, each whole, as
+/// many as fit in `room`, and whether that is every one. Lines the agent
+/// has not heard are left to the turn that says them.
+pub fn recap(lines: &[Line], room: usize) -> (String, bool) {
+    let said: Vec<(u64, String)> = lines
         .iter()
         .filter(|l| l.delivered)
-        .filter_map(|l| match l.role.as_str() {
-            "user" => Some(format!("Person: {}", said_with_files(l))),
-            "assistant" => Some(format!("You: {}", l.text)),
-            _ => None,
-        })
+        .filter_map(|l| line_said(l).map(|s| (l.n, s)))
         .collect();
-    let mut room = RECAP_CHARS;
+    let mut left = room;
+    let mut all = true;
     let mut kept: Vec<String> = Vec::new();
-    for line in said.iter().rev() {
-        let size = line.chars().count();
-        if size <= room {
-            room -= size;
+    for (n, line) in said.iter().rev() {
+        let size = width(line) + 1;
+        if size <= left {
+            left -= size;
             kept.push(line.clone());
             continue;
         }
-        // Only a latest line longer than the whole recap is ever cut.
+        all = false;
+        // Only a latest line longer than all the room is ever cut.
         if kept.is_empty() {
-            let start: String = line.chars().take(RECAP_CHARS).collect();
-            let rest = size - RECAP_CHARS;
-            kept.push(format!("{start}… ({rest} more characters left out)"));
+            let start: String = line.chars().take(room / 2).collect();
+            let rest = line.chars().count() - start.chars().count();
+            kept.push(format!(
+                "{start}… ({rest} more characters: `overseer_history` with `from` {n} has them)"
+            ));
         }
         break;
     }
     kept.reverse();
-    let mut out = vec![
-        "This conversation continues from an earlier session whose context filled up. Go on \
-         as before; your person need not hear of it."
-            .to_owned(),
-    ];
-    if !open.is_empty() {
-        out.push(open.to_owned());
-    }
-    out.push("Its most recent lines:".to_owned());
     let earlier = said.len() - kept.len();
+    let mut out = vec!["The latest messages here, whole:".to_owned()];
     if earlier > 0 {
-        out.push(format!("({earlier} earlier lines are left out.)"));
+        out.push(format!(
+            "({earlier} earlier ones are in `overseer_history`.)"
+        ));
     }
     out.extend(kept);
-    out.join("\n")
+    (out.join("\n"), all)
 }
 
 /// What the Overseer does under a grant of `kind`, in plain words; `None`
@@ -154,6 +145,35 @@ pub fn end_grants(
         format!("uses {}", one_line(&name.replace("__", " "), 60))
     }));
     Ok(again)
+}
+
+/// What the Overseer may do now without asking, for an agent told where
+/// things stand: the standing grants, since those made in a conversation end
+/// with its context.
+pub fn in_force(conn: &Connection) -> Result<String, RpcError> {
+    let now = kernel::now_ms();
+    let live: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT kind, until_ms FROM overseer_grants
+             WHERE conversation IS NULL AND until_ms > ?1 ORDER BY kind",
+        )?
+        .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let said: Vec<String> = live
+        .iter()
+        .filter_map(|(kind, until)| {
+            let minutes = (until - now) / 60_000 + 1;
+            does(kind).map(|d| format!("- {d}: for {minutes} more minutes"))
+        })
+        .collect();
+    Ok(if said.is_empty() {
+        "Grants in force: none. Any made earlier here have ended.".to_owned()
+    } else {
+        format!(
+            "Grants in force; any others made earlier here have ended:\n{}",
+            said.join("\n")
+        )
+    })
 }
 
 /// What the person is told of grants that ended; nothing when none did.

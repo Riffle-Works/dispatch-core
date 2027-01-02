@@ -34,6 +34,15 @@ pub const OVERSEER_DENIED: &[&str] = &[
     "Grep",
 ];
 
+/// The most text one hook may add to Claude Code's context, which is
+/// 10,000 characters; what is longer reaches the agent as a short preview.
+pub const HOOK_CHARS: usize = 9_500;
+/// How many hooks tell a compacted Overseer what Dispatch keeps, each one
+/// part of it: every hook has the limit to itself.
+pub const STATE_PARTS: usize = 12;
+/// How long such a hook may take, in seconds.
+const STATE_TIMEOUT_S: u64 = 60;
+
 /// How one Claude phase starts.
 #[derive(Debug, Clone)]
 pub struct Start<'a> {
@@ -65,6 +74,26 @@ pub struct Start<'a> {
 
 fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// The hooks around a compaction: `PreCompact` says what the summary must
+/// keep, and `SessionStart` then gives back what Dispatch itself knows.
+fn compact_hooks(settings: &mut Value, exe: &str) {
+    let hook = |words: &str| {
+        json!({ "type": "command", "command": format!("{} overseer-hook {words}", quote(exe)),
+            "timeout": STATE_TIMEOUT_S })
+    };
+    let parts: Vec<Value> = (1..=STATE_PARTS)
+        .map(|n| hook(&format!("compacted {n}")))
+        .collect();
+    settings["hooks"]["PreCompact"] = json!([{ "hooks": [hook("compacting")] }]);
+    settings["hooks"]["SessionStart"] = json!([{ "matcher": "compact", "hooks": parts }]);
+}
+
+/// What a `SessionStart` hook prints to add `text` to the agent's context.
+pub fn state_answer(text: &str) -> Value {
+    json!({ "hookSpecificOutput": {
+        "hookEventName": "SessionStart", "additionalContext": text } })
 }
 
 /// The argv that starts Claude Code for one phase.
@@ -118,6 +147,7 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     // `connector.list` shows is what the agent gets.
     argv.push("--strict-mcp-config".into());
     if s.overseer {
+        compact_hooks(&mut settings, s.exe);
         settings["env"]["ENABLE_TOOL_SEARCH"] = Value::from("false");
         // Its person watches the reply as it is written.
         argv.push("--include-partial-messages".into());
@@ -209,6 +239,21 @@ pub fn parse(line: &str) -> Vec<Out> {
                 ),
             });
             out
+        }
+        Some("system") if msg["subtype"] == "compact_boundary" => vec![Out::Compacted {
+            thread: None,
+            turn: None,
+        }],
+        Some("system") if msg["compact_result"] == "failed" => {
+            let why = msg["compact_error"]
+                .as_str()
+                .unwrap_or("it did not say why");
+            // Skipped, too short to compact or interrupted: the session is
+            // as good as it was.
+            if why.starts_with("skipped") || ["too_few_groups", "aborted"].contains(&why) {
+                return Vec::new();
+            }
+            vec![Out::CompactFailed(why.to_owned())]
         }
         Some("assistant") => assistant(&msg),
         Some("user") => content(&msg, |block| {
@@ -324,8 +369,10 @@ fn result(msg: &Value) -> Vec<Out> {
     let error = (!ok).then(|| match subtype {
         "error_max_turns" => "it reached its turn cap".to_owned(),
         "error_max_budget_usd" => "it reached its spend cap".to_owned(),
+        // One that never began says why here: its session is gone.
         _ => text
             .clone()
+            .or_else(|| msg["errors"][0].as_str().map(str::to_owned))
             .unwrap_or_else(|| format!("Claude Code ended with `{subtype}`")),
     });
     let mut out = Vec::new();

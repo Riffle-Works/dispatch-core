@@ -30,6 +30,17 @@ pub enum Out {
     /// The reply being written now (Claude's partial messages, the
     /// Overseer only): `Some` adds to it, `None` starts a new one.
     Typing(Option<String>),
+    /// The agent compacted its context: it goes on in the same session, from
+    /// a summary. `thread` and `turn` say where Codex is told what Dispatch
+    /// keeps; Claude Code is told by its own hooks.
+    Compacted {
+        thread: Option<String>,
+        turn: Option<String>,
+    },
+    /// The agent tried to compact its context and could not.
+    CompactFailed(String),
+    /// The agent refused what it was told after compacting.
+    Unheard,
     /// The phase is over.
     Done {
         ok: bool,

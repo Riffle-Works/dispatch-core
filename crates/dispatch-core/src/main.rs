@@ -110,6 +110,10 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
             run::hook::run(Paths::from_env());
             Ok(())
         }
+        ["overseer-hook", rest @ ..] => {
+            run::overseer_hook::run(Paths::from_env().ok(), rest);
+            Ok(())
+        }
         // The program in each turn of an Overseer conversation.
         ["overseer-host", id] => run::host::overseer(Paths::from_env()?, id),
         _ => {

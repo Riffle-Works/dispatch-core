@@ -38,6 +38,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_stuck",
     "mcp__dispatch__overseer_collisions",
     "mcp__dispatch__overseer_attention",
+    "mcp__dispatch__overseer_history",
     "mcp__dispatch__overseer_status",
     "mcp__dispatch__overseer_grants",
     "mcp__dispatch__overseer_cost",

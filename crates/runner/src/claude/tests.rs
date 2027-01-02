@@ -330,3 +330,76 @@ fn a_pattern_that_matches_no_file_never_stops_an_agents_command() {
     assert_eq!(settings["env"]["CLAUDE_ENV_FILE"], "/core/mcp/t1.sh");
     assert!(SHELL_ENV.contains("ZSH_VERSION") && SHELL_ENV.contains("no_nomatch"));
 }
+
+#[test]
+fn a_compaction_and_one_that_failed_are_told_apart_from_one_not_needed() {
+    let done = r#"{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"auto","pre_tokens":58064}}"#;
+    let compacted = Out::Compacted {
+        thread: None,
+        turn: None,
+    };
+    assert_eq!(parse(done), vec![compacted]);
+    let status = |error: &str| {
+        parse(
+            &json!({ "type": "system", "subtype": "status", "status": null,
+            "compact_result": "failed", "compact_error": error })
+            .to_string(),
+        )
+    };
+    assert_eq!(
+        status("API Error: 500"),
+        vec![Out::CompactFailed("API Error: 500".into())]
+    );
+    for fine in ["skipped: nothing to compact", "too_few_groups", "aborted"] {
+        assert_eq!(status(fine), vec![], "{fine}: the session goes on");
+    }
+    let working = r#"{"type":"system","subtype":"status","status":"compacting"}"#;
+    assert_eq!(parse(working), vec![]);
+}
+
+#[test]
+fn a_session_that_is_gone_says_so() {
+    let out = parse(
+        r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: 0"]}"#,
+    );
+    assert!(
+        matches!(out.last(), Some(Out::Done { ok: false, error: Some(e), .. })
+            if e == "No conversation found with session ID: 0"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn only_an_overseer_is_told_what_dispatch_keeps_after_a_compaction() {
+    let hooks = |overseer: bool| {
+        let argv = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Manual,
+            resume: None,
+            model: None,
+            effort: None,
+            review: false,
+            overseer,
+            plugins: &[],
+            servers: None,
+            shell_env: None,
+        });
+        let at = argv.iter().position(|a| a == "--settings").unwrap();
+        serde_json::from_str::<Value>(&argv[at + 1]).unwrap()["hooks"].clone()
+    };
+    let told = hooks(true);
+    assert!(told["PreToolUse"].is_array(), "the policy's hook stays");
+    assert_eq!(
+        told["PreCompact"][0]["hooks"][0]["command"],
+        "'/bin/dc' overseer-hook compacting"
+    );
+    let start = &told["SessionStart"][0];
+    assert_eq!(start["matcher"], "compact", "never on a resume");
+    assert_eq!(start["hooks"].as_array().unwrap().len(), STATE_PARTS);
+    assert_eq!(
+        start["hooks"][1]["command"],
+        "'/bin/dc' overseer-hook compacted 2"
+    );
+    assert!(hooks(false).get("SessionStart").is_none(), "not a run");
+}
