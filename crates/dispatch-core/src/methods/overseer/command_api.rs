@@ -233,6 +233,7 @@ mod tests {
             dir: std::path::PathBuf::new(),
             homes: Arc::new(crate::homes::Homes::new(std::path::PathBuf::new())),
             warm: std::sync::Mutex::default(),
+            told: std::sync::Mutex::default(),
         };
         let p = RunParams {
             conversation: "o-1".into(),

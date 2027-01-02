@@ -62,6 +62,15 @@ fn compacted(turn: &str) {
     );
 }
 
+/// `thread` was compacted in a turn of its own.
+fn compacted_alone(thread: &str) {
+    compacted("turn-0");
+    emit(
+        &json!({ "method": "turn/completed", "params": { "threadId": thread,
+        "turn": { "id": "turn-0", "status": "completed" } } }),
+    );
+}
+
 pub fn run(script: &Value) {
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
@@ -84,11 +93,7 @@ pub fn run(script: &Value) {
             }
             Some("thread/compact/start") => {
                 emit(&json!({ "id": id, "result": {} }));
-                compacted("turn-0");
-                emit(
-                    &json!({ "method": "turn/completed", "params": { "threadId": thread,
-                    "turn": { "id": "turn-0", "status": "completed" } } }),
-                );
+                compacted_alone(&thread);
             }
             Some("thread/inject_items") => {
                 emit(&json!({ "id": id, "result": {} }));

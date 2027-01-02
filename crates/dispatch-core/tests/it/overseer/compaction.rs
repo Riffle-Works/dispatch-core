@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::context::open;
-use super::talk::{say, text};
+use super::talk::{say, text, wait_quiet};
 use crate::runs::Repo;
 
 /// A scripted agent that compacts when told "compact now".
@@ -62,8 +62,23 @@ impl Talk {
         }
     }
 
+    /// Say `words` and wait for the turn that hears them to end. A turn that
+    /// lost its session gives them back and starts again: for a moment in
+    /// between the conversation is idle, and has them still to say.
     fn say(&self, words: &str) -> Value {
-        say(&self.repo, &self.id, words)
+        let mut t = say(&self.repo, &self.id, words);
+        let deadline = Instant::now() + Duration::from_mins(1);
+        while t["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["role"] == "user" && l["delivered"] == false)
+        {
+            assert!(Instant::now() < deadline, "never heard: {t:#}");
+            std::thread::sleep(Duration::from_millis(50));
+            t = wait_quiet(&self.repo, &self.id);
+        }
+        t
     }
 
     /// What the agent was told at `event`, each since the last look.
